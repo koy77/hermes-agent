@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { I18nProvider, useI18n } from '@/i18n'
 import type { I18nContextValue } from '@/i18n'
+import { $activeGatewayProfile, $showAllProfiles } from '@/store/profile'
 import { $sessions } from '@/store/session'
 import type { SessionInfo } from '@/types/hermes'
 
@@ -31,6 +32,8 @@ function Fixture({ personality, seed = 0 }: { personality?: string; seed?: numbe
 afterEach(() => {
   cleanup()
   $sessions.set([])
+  $activeGatewayProfile.set('default')
+  $showAllProfiles.set(false)
   vi.restoreAllMocks()
 })
 it('translates every shipped stock body at the same personality and rotation position', async () => {
@@ -94,7 +97,7 @@ it('localizes the custom-personality fallback without translating its user-suppl
 })
 
 
-function topicSession(id: string, title: string, lastActive: number): SessionInfo {
+function topicSession(id: string, title: string, lastActive: number, profile = 'default'): SessionInfo {
   return {
     archived: false,
     hidden: false,
@@ -102,6 +105,7 @@ function topicSession(id: string, title: string, lastActive: number): SessionInf
     last_active: lastActive,
     message_count: 5,
     preview: null,
+    profile,
     started_at: lastActive,
     title
   } as unknown as SessionInfo
@@ -132,4 +136,30 @@ it('lists recent sessions grouped by topic and expands a group in place', () => 
   })
 
   expect(groups.textContent).toContain('Self dev skill')
+})
+
+it('groups only the active profile, even with the all-profiles sidebar toggle on', () => {
+  const rows = [
+    topicSession('mine', 'Разбор Docker compose стека', 1_700_000_300, 'default'),
+    topicSession('foreign', 'Соединить наклонные линии сигнала на тике 89', 1_700_000_200, 'gold')
+  ]
+
+  $showAllProfiles.set(true)
+  $activeGatewayProfile.set('default')
+  $sessions.set(rows)
+
+  const { container } = render(<Fixture />)
+  const groups = container.querySelector('[data-slot="intro-groups"]')!
+
+  expect(groups).not.toBeNull()
+  expect(groups.textContent).not.toContain('Трейдинг XAUUSD')
+  expect(groups.querySelectorAll('section')).toHaveLength(1)
+
+  // Switching the window onto another profile swaps the groups with it.
+  act(() => {
+    $activeGatewayProfile.set('gold')
+  })
+
+  expect(groups.textContent).toContain('Трейдинг XAUUSD')
+  expect(groups.querySelectorAll('section')).toHaveLength(1)
 })

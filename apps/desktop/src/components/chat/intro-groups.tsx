@@ -3,9 +3,11 @@ import { useMemo, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { useInRouterContext, useNavigate } from 'react-router'
 
+import { filterSessionsByProfileScope } from '@/app/chat/sidebar/profile-scope'
 import { openSessionFromPicker, openSessionIntentFromModifiers } from '@/app/open-session'
 import { relativeTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { $activeGatewayProfile } from '@/store/profile'
 import { $sessions } from '@/store/session'
 
 import { buildTopicGroups, sessionRecency, sessionTitleOf, type TopicGroup } from './intro-topics'
@@ -39,7 +41,16 @@ function RoutedIntroGroups() {
 
 function IntroGroupsList({ onOpen }: { onOpen?: OpenSession }) {
   const sessions = useStore($sessions)
-  const groups = useMemo(() => buildTopicGroups(sessions), [sessions])
+  // `$sessions` is the unified cross-profile pool (a profile switch keeps rows
+  // of other profiles alive via pins, open tabs and the merge), and the
+  // sidebar's "All profiles" toggle widens it further. The start page belongs
+  // to the profile the window is actually in, so scope it to that profile
+  // ALWAYS — a cross-profile soup hides which context a session came from.
+  const profile = useStore($activeGatewayProfile)
+  const groups = useMemo(
+    () => buildTopicGroups(filterSessionsByProfileScope(sessions, profile)),
+    [sessions, profile]
+  )
   const [openKey, setOpenKey] = useState<string | null>(null)
 
   if (groups.length === 0) {
