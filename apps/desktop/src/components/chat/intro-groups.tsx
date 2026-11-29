@@ -1,0 +1,134 @@
+import { useStore } from '@nanostores/react'
+import { useMemo, useState } from 'react'
+import type { MouseEvent as ReactMouseEvent } from 'react'
+import { useInRouterContext, useNavigate } from 'react-router'
+
+import { openSessionFromPicker, openSessionIntentFromModifiers } from '@/app/open-session'
+import { relativeTime } from '@/lib/time'
+import { cn } from '@/lib/utils'
+import { $sessions } from '@/store/session'
+
+import { buildTopicGroups, sessionRecency, sessionTitleOf, type TopicGroup } from './intro-topics'
+
+type OpenSession = (sessionId: string, event: ReactMouseEvent<HTMLButtonElement>) => void
+
+/**
+ * Recent sessions on the empty chat, grouped by theme.
+ *
+ * `Intro` renders this below the wordmark. It reads the same `$sessions` atom
+ * the sidebar does, so there is no extra fetch and no new backend surface.
+ */
+export function IntroGroups() {
+  const inRouter = useInRouterContext()
+
+  // `useNavigate` throws outside a router, and `intro.test.tsx` renders Intro
+  // without one. Split the hook off into a component that only mounts when a
+  // router exists, rather than calling it conditionally.
+  return inRouter ? <RoutedIntroGroups /> : <IntroGroupsList />
+}
+
+function RoutedIntroGroups() {
+  const navigate = useNavigate()
+
+  const open: OpenSession = (sessionId, event) => {
+    openSessionFromPicker(sessionId, navigate, openSessionIntentFromModifiers(event, 'in-place'))
+  }
+
+  return <IntroGroupsList onOpen={open} />
+}
+
+function IntroGroupsList({ onOpen }: { onOpen?: OpenSession }) {
+  const sessions = useStore($sessions)
+  const groups = useMemo(() => buildTopicGroups(sessions), [sessions])
+  const [openKey, setOpenKey] = useState<string | null>(null)
+
+  if (groups.length === 0) {
+    return null
+  }
+
+  return (
+    <div
+      className="pointer-events-auto mt-6 w-full max-w-[640px] text-left"
+      data-slot="intro-groups"
+    >
+      <div className="border-t border-border/60">
+        {groups.map(group => (
+          <TopicSection
+            group={group}
+            key={group.key}
+            onOpen={onOpen}
+            onToggle={() => setOpenKey(openKey === group.key ? null : group.key)}
+            open={openKey === group.key}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function TopicSection({
+  group,
+  onOpen,
+  onToggle,
+  open
+}: {
+  group: TopicGroup
+  onOpen?: OpenSession
+  onToggle: () => void
+  open: boolean
+}) {
+  const latest = group.sessions[0]
+
+  return (
+    <section className="border-b border-border/60">
+      <button
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 rounded-md px-1 py-2.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onToggle}
+        type="button"
+      >
+        <Chevron className={cn('size-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{group.label}</span>
+        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{group.sessions.length}</span>
+        <span className="w-16 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
+          {relativeTime(sessionRecency(latest) * 1000)}
+        </span>
+      </button>
+
+      {open ? (
+        <div className="pb-2 pl-5">
+          {group.sessions.map(session => (
+            <button
+              className="flex w-full items-baseline gap-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              key={session.id}
+              onClick={event => onOpen?.(session.id, event)}
+              type="button"
+            >
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground/85">{sessionTitleOf(session)}</span>
+              <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                {relativeTime(sessionRecency(session) * 1000)}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function Chevron({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.7"
+      viewBox="0 0 12 12"
+    >
+      <path d="M4.5 2.5 8 6l-3.5 3.5" />
+    </svg>
+  )
+}

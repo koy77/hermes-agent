@@ -1,0 +1,293 @@
+import type { SessionInfo } from '@/types/hermes'
+
+/**
+ * Topic buckets for the empty-chat session list.
+ *
+ * The list is built from the titles the session already carries — no network,
+ * no model, no stored state. A title scores every rule by the keyword stems it
+ * contains; the highest score wins and a tie keeps the earlier (more specific)
+ * rule. That keeps the classifier pure and testable, and leaves the whole
+ * vocabulary in one editable table.
+ */
+export type TopicKey = 'clients' | 'hermes' | 'jobs' | 'mail' | 'money' | 'other' | 'research' | 'trading'
+
+export interface TopicRule {
+  key: TopicKey
+  label: string
+  keywords: string[]
+}
+
+/** Order is tie-break priority: specific themes before broad ones. */
+export const TOPIC_RULES: readonly TopicRule[] = [
+  {
+    key: 'trading',
+    label: 'Трейдинг XAUUSD',
+    keywords: [
+      'xau',
+      'gold',
+      'jforex',
+      'mt4',
+      'mt5',
+      'тик',
+      'свеч',
+      'macd',
+      'ema',
+      'советник',
+      'стратег',
+      't line',
+      'tline',
+      'пробой',
+      'свинг',
+      'спред',
+      'pocket',
+      'брокер',
+      'график',
+      'сигнал'
+    ]
+  },
+  {
+    key: 'hermes',
+    label: 'Hermes: промпты и плагины',
+    keywords: [
+      'hermes',
+      'промпт',
+      'prompt',
+      'плагин',
+      'plugin',
+      'скилл',
+      'skill',
+      'harness',
+      'mnemosyne',
+      'gateway',
+      'desktop',
+      'панель',
+      'токен',
+      'llm',
+      'модел',
+      'сесси',
+      'сеанс',
+      'context',
+      'eval'
+    ]
+  },
+  {
+    key: 'clients',
+    label: 'Клиентские проекты',
+    keywords: [
+      'dentelo',
+      'dentello',
+      'desp',
+      'atlas',
+      'laravel',
+      'symfony',
+      'php',
+      'vue',
+      'react',
+      'deploy',
+      'docker',
+      'api',
+      'octane',
+      'frankenphp',
+      'marketplace',
+      'микросервис'
+    ]
+  },
+  {
+    key: 'jobs',
+    label: 'Работа и вакансии',
+    keywords: [
+      'ваканс',
+      'djinni',
+      'dou',
+      'интервью',
+      'cv',
+      'резюме',
+      'отклик',
+      'job',
+      'freelance',
+      'рекрут',
+      'зарплат',
+      'senior',
+      'contract',
+      'контракт'
+    ]
+  },
+  {
+    key: 'mail',
+    label: 'Почта и рассылки',
+    keywords: ['gmail', 'smtp', 'почт', 'email', 'рассылк', 'proton', 'ящик', 'домен', 'dns', 'spf', 'dkim', 'mail', 'inbox']
+  },
+  {
+    key: 'research',
+    label: 'Research и контент',
+    keywords: [
+      'видео',
+      'youtube',
+      'транскрипт',
+      'research',
+      'статья',
+      'reddit',
+      'инстаграм',
+      'контент',
+      'кейс',
+      'курс',
+      'обзор',
+      'новост',
+      'telnet',
+      'rfc'
+    ]
+  },
+  {
+    key: 'money',
+    label: 'Деньги и бизнес',
+    keywords: [
+      'оплат',
+      'платеж',
+      'платёж',
+      'stripe',
+      'gusto',
+      'flippa',
+      'бизнес',
+      'saas',
+      'цен',
+      'инвойс',
+      'счет',
+      'счёт',
+      'agent collect',
+      'продать'
+    ]
+  }
+]
+
+const OTHER_LABEL = 'Разное'
+
+/** Rule order decides a tie, so a title matching two themes lands in the
+ *  narrower one. */
+export function classifyTopic(title: string): TopicKey {
+  const haystack = normalize(title)
+
+  let bestKey: TopicKey = 'other'
+  let bestScore = 0
+
+  for (const rule of TOPIC_RULES) {
+    let score = 0
+
+    for (const keyword of rule.keywords) {
+      if (matches(haystack, keyword)) {
+        // Short stems ("cv", "mt5", "xau") are still highly specific; long ones
+        // carry more signal, so weight by length rather than counting matches.
+        score += keyword.length <= 4 ? 2 : 3
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score
+      bestKey = rule.key
+    }
+  }
+
+  return bestKey
+}
+
+export function topicLabel(key: TopicKey): string {
+  return TOPIC_RULES.find(rule => rule.key === key)?.label ?? OTHER_LABEL
+}
+
+/** A session's recency stamp (last activity, falling back to creation), in
+ *  Unix SECONDS — `relativeTime` expects milliseconds. */
+export function sessionRecency(session: SessionInfo): number {
+  return session.last_active || session.started_at || 0
+}
+
+export interface TopicGroup {
+  key: TopicKey
+  label: string
+  sessions: SessionInfo[]
+  /** Recency of the group's newest session, in Unix seconds. */
+  latest: number
+}
+
+/** Pool cap: the empty chat never needs the whole history, and a bounded pool
+ *  keeps classification and rendering constant. */
+export const TOPIC_POOL_LIMIT = 60
+
+export function buildTopicGroups(sessions: SessionInfo[], pool = TOPIC_POOL_LIMIT): TopicGroup[] {
+  const recent = sessions
+    .filter(isListable)
+    .slice()
+    .sort((a, b) => sessionRecency(b) - sessionRecency(a))
+    .slice(0, pool)
+
+  const byKey = new Map<TopicKey, SessionInfo[]>()
+
+  for (const session of recent) {
+    const key = classifyTopic(sessionTitleOf(session))
+    const bucket = byKey.get(key)
+
+    if (bucket) {
+      bucket.push(session)
+    } else {
+      byKey.set(key, [session])
+    }
+  }
+
+  return [...byKey.entries()]
+    .map(([key, bucket]) => ({
+      key,
+      label: topicLabel(key),
+      sessions: bucket,
+      latest: sessionRecency(bucket[0])
+    }))
+    .sort((a, b) => b.latest - a.latest)
+}
+
+function isListable(session: SessionInfo): boolean {
+  if (session.archived || session.hidden || session.is_internal_child) {
+    return false
+  }
+
+  if (session.message_count <= 0) {
+    return false
+  }
+
+  return Boolean(sessionTitleOf(session))
+}
+
+export function sessionTitleOf(session: SessionInfo): string {
+  return (session.title || session.preview || '').trim()
+}
+
+function normalize(value: string): string {
+  return value.toLowerCase().replace(/ё/g, 'е')
+}
+
+/**
+ * Latin keywords match whole words only — otherwise "api" fires inside
+ * "capital" and "dou" inside "double". Cyrillic keywords match by stem
+ * ("почт" → "почты"), because Russian titles inflect and stems are the point.
+ */
+function matches(haystack: string, keyword: string): boolean {
+  const latin = /^[a-z0-9 .]+$/.test(keyword)
+  let from = 0
+
+  for (;;) {
+    const at = haystack.indexOf(keyword, from)
+
+    if (at < 0) {
+      return false
+    }
+
+    if (!latin) {
+      return true
+    }
+
+    const before = at === 0 ? '' : haystack[at - 1]
+    const after = haystack[at + keyword.length] ?? ''
+
+    if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) {
+      return true
+    }
+
+    from = at + 1
+  }
+}

@@ -1,8 +1,10 @@
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { I18nProvider, useI18n } from '@/i18n'
 import type { I18nContextValue } from '@/i18n'
+import { $sessions } from '@/store/session'
+import type { SessionInfo } from '@/types/hermes'
 
 import { Intro } from './intro'
 import stock from './intro-copy.jsonl?raw'
@@ -28,6 +30,7 @@ function Fixture({ personality, seed = 0 }: { personality?: string; seed?: numbe
 
 afterEach(() => {
   cleanup()
+  $sessions.set([])
   vi.restoreAllMocks()
 })
 it('translates every shipped stock body at the same personality and rotation position', async () => {
@@ -88,4 +91,45 @@ it('localizes the custom-personality fallback without translating its user-suppl
     expect(body).not.toBe(english)
     expect(body).toContain('My Custom Voice')
   }
+})
+
+
+function topicSession(id: string, title: string, lastActive: number): SessionInfo {
+  return {
+    archived: false,
+    hidden: false,
+    is_internal_child: false,
+    last_active: lastActive,
+    message_count: 5,
+    preview: null,
+    started_at: lastActive,
+    title
+  } as unknown as SessionInfo
+}
+
+it('lists recent sessions grouped by topic and expands a group in place', () => {
+  $sessions.set([
+    topicSession('hermes', 'Self dev skill', 1_700_000_300),
+    topicSession('trading', 'Соединить наклонные линии сигнала на тике 89', 1_700_000_200),
+    topicSession('mail', 'Регистрация Gmail на 30 ящиков', 1_700_000_100)
+  ])
+
+  const { container } = render(<Fixture />)
+  const groups = container.querySelector('[data-slot="intro-groups"]')!
+
+  expect(groups).not.toBeNull()
+  expect(groups.textContent).toContain('Hermes: промпты и плагины')
+  expect(groups.textContent).toContain('Трейдинг XAUUSD')
+  expect(groups.textContent).toContain('Почта и рассылки')
+
+  // Collapsed by default: session titles are not in the DOM yet.
+  expect(groups.textContent).not.toContain('Self dev skill')
+
+  const header = [...groups.querySelectorAll('button')].find(button => button.textContent?.includes('Hermes: промпты'))
+
+  act(() => {
+    fireEvent.click(header!)
+  })
+
+  expect(groups.textContent).toContain('Self dev skill')
 })

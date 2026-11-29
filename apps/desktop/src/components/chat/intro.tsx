@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n'
 import { capitalize, normalize } from '@/lib/text'
 
 import introCopyJsonl from './intro-copy.jsonl?raw'
+import { IntroGroups } from './intro-groups'
 import { Wordmark } from './wordmark'
 
 type IntroCopy = {
@@ -146,7 +147,7 @@ function pickCopy(copies: IntroCopy[], seed = 0): IntroCopy {
   return copies[Math.abs(seed) % copies.length] || FALLBACK_COPY[0]
 }
 
-const WORDMARK = 'HERMES AGENT'
+const WORDMARK = 'IMAGINARIUM'
 
 function resolveCopy(personality?: string, seed?: number): IntroCopy {
   const personalityKey = normalizeKey(personality)
@@ -172,14 +173,18 @@ export function Intro({ personality, seed }: IntroProps) {
 
   return (
     <div
-      className="pointer-events-none flex w-full min-w-0 flex-col items-center justify-center px-0.5 py-6 text-center text-muted-foreground sm:px-6 lg:px-8"
+      className="pointer-events-none flex max-h-full w-full min-w-0 flex-col items-center overflow-y-auto px-0.5 py-6 text-center text-muted-foreground sm:px-6 lg:px-8"
       data-slot="aui_intro"
     >
       <div className="w-full min-w-0">
-        <Wordmark className="mb-1" text={WORDMARK} />
+        <Wordmark className="mb-5" text={WORDMARK} width="min(20rem, 72%)" />
 
-        <p className="m-0 text-center leading-normal tracking-tight">{body}</p>
+        {/* The rotating line stays in the DOM (screen readers, the locale
+            fixture) but the empty chat shows no copy under the wordmark. */}
+        <p className="sr-only">{body}</p>
       </div>
+
+      <IntroGroups />
     </div>
   )
 }
