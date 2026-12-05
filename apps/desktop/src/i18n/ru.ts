@@ -433,6 +433,7 @@ export const ruOverrides = {
     pluginPages: ruPluginSettings.pluginPages,
     nav: {
       providers: 'Провайдеры',
+      ops: 'Модификации',
       providerAccounts: 'Аккаунты',
       providerApiKeys: 'API-ключи',
       providerCustomEndpoints: 'Свои эндпоинты',

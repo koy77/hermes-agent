@@ -761,6 +761,7 @@ export const deOverrides = {
     },
     nav: {
       providers: 'Anbieter',
+      ops: 'Änderungen',
       providerAccounts: 'Konten',
       providerApiKeys: 'API-Schlüssel',
       providerCustomEndpoints: 'Benutzerdefinierte Endpunkte',

@@ -754,6 +754,7 @@ export const en: Translations = {
       missing: 'That plugin has no settings page. It may be disabled or uninstalled.'
     },
     nav: {
+      ops: 'Modifications',
       providers: 'Providers',
       providerAccounts: 'Accounts',
       providerApiKeys: 'API keys',

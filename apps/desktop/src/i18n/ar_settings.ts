@@ -113,6 +113,7 @@ export const arSettings = {
     },
     nav: {
       providers: 'المزودون',
+      ops: 'التعديلات',
       providerAccounts: 'الحسابات',
       providerApiKeys: 'مفاتيح API',
       gateway: 'البوابة',

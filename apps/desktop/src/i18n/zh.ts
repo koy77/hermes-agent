@@ -530,6 +530,7 @@ export const zhOverrides = {
     },
     nav: {
       providers: '提供方',
+      ops: '修改',
       providerAccounts: '账号',
       providerApiKeys: 'API 密钥',
       providerCustomEndpoints: '自定义端点',

@@ -762,6 +762,7 @@ export const frOverrides = {
     },
     nav: {
       providers: 'Fournisseurs',
+      ops: 'Modifications',
       providerAccounts: 'Comptes',
       providerApiKeys: 'Clés API',
       providerCustomEndpoints: 'Points de terminaison personnalisés',

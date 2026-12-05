@@ -765,6 +765,7 @@ export const esOverrides = {
     },
     nav: {
       providers: 'Proveedores',
+      ops: 'Modificaciones',
       providerAccounts: 'Cuentas',
       providerApiKeys: 'Claves API',
       providerCustomEndpoints: 'Endpoints personalizados',

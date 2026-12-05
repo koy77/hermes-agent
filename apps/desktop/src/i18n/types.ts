@@ -612,6 +612,9 @@ export interface Translations extends NoticeTranslations {
       pageCount: (n: number) => string
     }
     nav: {
+      // Settings ▸ Modifications (local fork page). Required only of the base
+      // catalog; locale overrides stay partial and fall back to English.
+      ops: string
       providers: string
       providerAccounts: string
       providerApiKeys: string

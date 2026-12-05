@@ -9,6 +9,7 @@ import { getHermesConfigDefaults, getHermesConfigRecord, saveHermesConfig } from
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
 import {
+  Activity,
   Archive,
   BarChart3,
   Bell,
@@ -55,6 +56,7 @@ import { KeybindSettings } from './keybind-settings'
 import { KEYS_VIEWS, KeysSettings, type KeysView } from './keys-settings'
 import { movedSettingsTabRedirect } from './moved-tabs'
 import { NotificationsSettings } from './notifications-settings'
+import { OpsSettings } from './ops-settings'
 import {
   PAGE_SCOPED_PARAMS,
   PLUGINS_NAV_ICON,
@@ -72,6 +74,7 @@ import { vaultOwnerKey, VaultSettings } from './vault-settings'
 import { useWebAccessAvailable, WebAccessSettings } from './web-access-settings'
 
 const SETTINGS_VIEWS: readonly SettingsViewId[] = [
+  'ops',
   ...SECTIONS.map(s => `config:${s.id}` as SettingsViewId),
   'providers',
   'gateway',
@@ -257,6 +260,17 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     () =>
       (
         [
+          // Install-level page, pinned first: one click from the rail lands on
+          // everything this checkout carries (local patches, runtime, updates,
+          // disk). It sits above Model so the answer to "what is changed here?"
+          // is the first thing in Settings.
+          {
+            active: activeView === 'ops',
+            icon: Activity,
+            id: 'ops',
+            label: t.settings.nav.ops,
+            onSelect: () => setActiveView('ops')
+          },
           ...SECTIONS.flatMap(s => {
             const view = `config:${s.id}` as SettingsViewId
 
@@ -572,6 +586,8 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
       onMainModelChanged={onMainModelChanged}
       subpage={subpage}
     />
+  ) : activeView === 'ops' ? (
+    <OpsSettings />
   ) : activeView === 'providers' ? (
     <ProvidersSettings
       key={scopeProfile}

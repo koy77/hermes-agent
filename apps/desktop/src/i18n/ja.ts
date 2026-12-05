@@ -377,6 +377,7 @@ export const jaOverrides = {
     pluginPages: jaPluginSettings.pluginPages,
     nav: {
       providers: 'プロバイダー',
+      ops: '変更点',
       providerAccounts: 'アカウント',
       providerApiKeys: 'API キー',
       providerCustomEndpoints: 'カスタムエンドポイント',

@@ -118,6 +118,7 @@ export const zhHantSettings = {
     },
     nav: {
       providers: '提供方',
+      ops: '修改',
       providerAccounts: '帳號',
       providerApiKeys: 'API 金鑰',
       providerCustomEndpoints: '自訂端點',

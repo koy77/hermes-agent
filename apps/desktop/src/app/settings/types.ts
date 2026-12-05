@@ -12,6 +12,7 @@ export type SettingsView =
   | 'keybinds'
   | 'keys'
   | 'notifications'
+  | 'ops'
   | 'plugins'
   | 'providers'
   | 'sessions'
