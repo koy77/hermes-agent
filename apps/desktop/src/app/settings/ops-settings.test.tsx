@@ -73,6 +73,33 @@ const state = {
   }
 }
 
+const hygiene = {
+  available: true,
+  running: false,
+  script: '/home/ttt/.hermes/scripts/hermes_disk_guard.py',
+  last: {
+    ts: 1_766_000_000,
+    tier: 'high',
+    applied: true,
+    rate_limited: false,
+    total_before: 25_790_000_000,
+    total_after: 16_550_000_000,
+    freed: 9_244_000_000,
+    categories: [
+      {
+        name: 'request dumps',
+        before: 9_400_000_000,
+        after: 800_000_000,
+        deleted: 10_712,
+        freed: 8_600_000_000,
+        rule: 'keep ≤6h and ≤150.0 MB, min age 30m'
+      }
+    ]
+  },
+  history: [],
+  next_apply_at: 1_766_010_000
+}
+
 const hermesApi = vi.fn()
 
 vi.mock('@/hermes', async (importOriginal): Promise<Record<string, unknown>> => {
@@ -88,7 +115,9 @@ afterEach(() => {
 
 describe('OpsSettings', () => {
   it('renders local patches, live state and storage from one state read', async () => {
-    hermesApi.mockResolvedValue(state)
+    hermesApi.mockImplementation(async (request: { path: string }) =>
+      request.path.includes('/hygiene') ? hygiene : state
+    )
     render(<OpsSettings />)
 
     expect(await screen.findByText(/scope empty-chat topic groups/)).toBeTruthy()
@@ -98,6 +127,9 @@ describe('OpsSettings', () => {
     expect(screen.getByText('needs rebuild')).toBeTruthy()
     expect(screen.getByText('sessions')).toBeTruthy()
     expect(screen.getByText('6.2 GB')).toBeTruthy()
+    expect(screen.getByText('Hygiene')).toBeTruthy()
+    expect(screen.getByText('request dumps')).toBeTruthy()
+    expect(screen.getByText(/would free|freed/)).toBeTruthy()
     expect(hermesApi).toHaveBeenCalledWith({ path: '/api/plugins/ops/state' })
   })
 
@@ -113,7 +145,9 @@ describe('OpsSettings', () => {
     hermesApi.mockImplementation(async (request: { path: string }) =>
       request.path.startsWith('/api/plugins/ops/modification/')
         ? { diff: 'diff --git a/x b/x\n+one line', truncated: false }
-        : state
+        : request.path.includes('/hygiene')
+          ? hygiene
+          : state
     )
     render(<OpsSettings />)
 

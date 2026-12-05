@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { hermesApi } from '@/hermes'
-import { Activity, Archive, Box, GitBranch, RefreshCw } from '@/lib/icons'
+import { Activity, Archive, Box, GitBranch, RefreshCw, ShieldLock } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { confirm } from '@/store/confirm'
 import { notify, notifyError } from '@/store/notifications'
@@ -70,6 +70,33 @@ interface OpsState {
   }
 }
 
+interface HygieneCategory {
+  name: string
+  before: number
+  after: number
+  deleted: number
+  freed: number
+  rule: string
+}
+
+interface HygieneReport {
+  available: boolean
+  running: boolean
+  script: string
+  last: {
+    ts?: number
+    tier?: string
+    applied?: boolean
+    rate_limited?: boolean
+    total_before?: number
+    total_after?: number
+    freed?: number
+    categories?: HygieneCategory[]
+  }
+  history: { ts: number; tier: string; freed: number; applied: boolean }[]
+  next_apply_at: number
+}
+
 // ── formatting ──────────────────────────────────────────────────────────────
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
@@ -126,6 +153,8 @@ export function OpsSettings() {
   const [busy, setBusy] = useState(false)
   const [diffs, setDiffs] = useState<Record<string, DiffState>>({})
   const [pruning, setPruning] = useState(false)
+  const [hygiene, setHygiene] = useState<HygieneReport | null>(null)
+  const [guardBusy, setGuardBusy] = useState(false)
   const polled = useRef(0)
 
   const load = useCallback(async (refresh = false) => {
@@ -143,9 +172,29 @@ export function OpsSettings() {
     }
   }, [])
 
+  const loadHygiene = useCallback(async () => {
+    try {
+      setHygiene(await hermesApi<HygieneReport>({ path: '/api/plugins/ops/hygiene' }))
+    } catch {
+      setHygiene(null)
+    }
+  }, [])
+
   useEffect(() => {
     void load()
-  }, [load])
+    void loadHygiene()
+  }, [load, loadHygiene])
+
+  // The guard walks ~/.hermes off the request path; follow it while it runs.
+  useEffect(() => {
+    if (!hygiene?.running) {
+      return
+    }
+
+    const timer = window.setTimeout(() => void loadHygiene(), 2000)
+
+    return () => window.clearTimeout(timer)
+  }, [hygiene?.running, loadHygiene])
 
   // The storage walk runs off the request path; follow it until it lands.
   useEffect(() => {
@@ -189,6 +238,36 @@ export function OpsSettings() {
         ...prev,
         [commit.sha]: { error: err instanceof Error ? err.message : String(err) }
       }))
+    }
+  }
+
+  const runGuard = async (dryRun: boolean) => {
+    if (!dryRun) {
+      const ok = await confirm({
+        confirmLabel: 'Clean now',
+        destructive: true,
+        title: 'Run the disk guard and delete disposable files?',
+        description: 'Request dumps, idle scratch dirs, package caches and oversized logs. Sessions, memories, skills, plugins, config and browser profiles are never touched.'
+      })
+
+      if (!ok) {
+        return
+      }
+    }
+
+    setGuardBusy(true)
+
+    try {
+      await hermesApi({
+        method: 'POST',
+        path: `/api/plugins/ops/hygiene/run?dry_run=${dryRun ? 1 : 0}`
+      })
+      await loadHygiene()
+      void load(true)
+    } catch (err) {
+      notifyError(err, 'Could not run the disk guard')
+    } finally {
+      setGuardBusy(false)
     }
   }
 
@@ -418,6 +497,89 @@ export function OpsSettings() {
           </div>
         ))}
         {storage?.stale && <p className="mt-1 text-[0.68rem] text-muted-foreground/60">recounting in the background…</p>}
+      </div>
+
+      <div className="mt-6">
+        <SectionHeading
+          aside={
+            <div className="flex items-center gap-1.5">
+              <Button
+                disabled={guardBusy || Boolean(hygiene?.running) || hygiene?.available === false}
+                onClick={() => void runGuard(true)}
+                size="xs"
+                variant="outline"
+              >
+                Dry run
+              </Button>
+              <Button
+                disabled={guardBusy || Boolean(hygiene?.running) || hygiene?.available === false}
+                onClick={() => void runGuard(false)}
+                size="xs"
+                variant="secondary"
+              >
+                Clean now
+              </Button>
+            </div>
+          }
+          icon={ShieldLock}
+          meta={
+            hygiene?.running
+              ? 'running…'
+              : hygiene?.last?.ts
+                ? `${hygiene.last.tier} · ${when(hygiene.last.ts)} · ${hygiene.last.applied ? 'applied' : 'dry run'}`
+                : 'no runs yet'
+          }
+          title="Hygiene"
+        />
+
+        <p className="mb-2 text-xs text-muted-foreground">
+          Tiered retention over disposable files only — request dumps, idle scratch, package caches and oversized logs.
+          Sessions, memories, skills, plugins, config and browser profiles are never touched. Applies at most once per 6 h.
+        </p>
+
+        {hygiene?.last?.total_before ? (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[0.7rem] text-muted-foreground">
+            <Pill
+              tone={
+                hygiene.last.tier === 'ok'
+                  ? 'success'
+                  : hygiene.last.tier === 'warn'
+                    ? 'warn'
+                    : 'destructive'
+              }
+            >
+              {hygiene.last.tier}
+            </Pill>
+            <Pill tone="muted">
+              {bytes(hygiene.last.total_before ?? 0)} → {bytes(hygiene.last.total_after ?? 0)}
+            </Pill>
+            <Pill tone={(hygiene.last.freed ?? 0) > 0 ? 'success' : 'muted'}>
+              {hygiene.last.applied ? 'freed' : 'would free'} {bytes(hygiene.last.freed ?? 0)}
+            </Pill>
+            {hygiene.last.rate_limited && <Pill tone="warn">rate-limited</Pill>}
+          </div>
+        ) : null}
+
+        {hygiene?.last?.categories?.map(category => (
+          <ListRow
+            action={
+              <span className="font-mono text-xs">
+                {category.deleted} file(s) · {bytes(category.freed)}
+              </span>
+            }
+            description={`${bytes(category.before)} → ${bytes(category.after)} · ${category.rule}`}
+            key={category.name}
+            title={category.name}
+          />
+        ))}
+
+        {hygiene && !hygiene.available && (
+          <p className="text-xs text-destructive">Guard script missing: ~/.hermes/scripts/hermes_disk_guard.py</p>
+        )}
+
+        {hygiene?.next_apply_at ? (
+          <p className="mt-1 text-[0.68rem] text-muted-foreground/70">Next automatic apply after {when(hygiene.next_apply_at)}.</p>
+        ) : null}
       </div>
     </SettingsContent>
   )
