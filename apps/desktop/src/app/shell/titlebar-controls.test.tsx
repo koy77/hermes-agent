@@ -296,12 +296,11 @@ describe('titlebar app-action cluster', () => {
 
     const right = screen.getByLabelText('App controls')
 
-    // LOCAL: moved out of the sidebar rail; `new-session` stays beside the list.
-    for (const name of ['Capabilities', 'Messaging', 'Artifacts', 'Scheduled jobs']) {
+    // LOCAL: every built-in row moved out of the sidebar rail, new-session too.
+    for (const name of ['New session', 'Capabilities', 'Messaging', 'Artifacts', 'Scheduled jobs']) {
       expect(within(right).getByRole('button', { name })).toBeTruthy()
     }
 
-    expect(within(right).queryByRole('button', { name: 'New session' })).toBeNull()
     // The gear keeps its place in the same cluster, after the nav.
     expect(within(right).getByLabelText('Open settings')).toBeTruthy()
   })

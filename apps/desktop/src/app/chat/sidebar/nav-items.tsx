@@ -6,13 +6,13 @@ import type { SidebarNavId, SidebarNavItem } from '../../types'
 
 /**
  * The workspace nav, ONE table with two surfaces (local customization): the
- * owner moved the four page rows out of the sidebar's icon rail and into the
- * right titlebar cluster — beside the settings gear — while `new-session` stays
- * under the SESSIONS|BOTS tabs, next to the list it creates into.
+ * owner moved every row — `new-session` included — out of the sidebar rail and
+ * into the right titlebar cluster, so the rail under SESSIONS|BOTS carries no
+ * built-in row at all and the session list starts right under the tabs.
  *
  * `codicon` is the glyph name, not a component, so both surfaces render the same
  * glyph at their own size (the rail's 16px box, the titlebar's 14px cluster
- * size). Moving a row between the surfaces is one edit to `TITLEBAR_NAV_IDS`.
+ * size). Moving a row back into the rail is one edit to `TITLEBAR_NAV_IDS`.
  */
 export interface WorkspaceNavRow {
   id: SidebarNavId
@@ -62,8 +62,9 @@ const WORKSPACE_NAV: readonly WorkspaceNavRow[] = [
   }
 ]
 
-/** Rows that render in the titlebar instead of the sidebar rail. */
+/** Rows the titlebar renders instead of the sidebar rail — every built-in row. */
 export const TITLEBAR_NAV_IDS: ReadonlySet<string> = new Set<string>([
+  'new-session',
   'capabilities',
   'messaging',
   'artifacts',
@@ -75,11 +76,19 @@ export const TITLEBAR_NAV: readonly WorkspaceNavRow[] = WORKSPACE_NAV.filter(row
   TITLEBAR_NAV_IDS.has(row.id)
 )
 
-/** Sidebar half — the rows that are still rail rows. */
-export const SIDEBAR_NAV: SidebarNavItem[] = WORKSPACE_NAV.filter(row => !TITLEBAR_NAV_IDS.has(row.id)).map(
-  row => ({
-    ...row,
-    icon: props => <Codicon name={row.codicon} {...props} />,
-    label: ''
-  })
-)
+const toSidebarItem = (row: WorkspaceNavRow): SidebarNavItem => ({
+  action: row.action,
+  icon: props => <Codicon name={row.codicon} {...props} />,
+  id: row.id,
+  keybindActionId: row.keybindActionId,
+  label: '',
+  route: row.route,
+  tier: row.tier
+})
+
+/**
+ * The rail's new-session row as a nav item, for callers that must run its action
+ * without a rail button (`selectSidebarItem` owns the behaviour). The titlebar
+ * button and ⌘N therefore do what the rail row used to do.
+ */
+export const NEW_SESSION_ITEM: SidebarNavItem = toSidebarItem(WORKSPACE_NAV[0])

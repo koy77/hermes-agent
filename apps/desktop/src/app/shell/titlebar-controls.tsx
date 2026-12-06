@@ -82,6 +82,8 @@ interface TitlebarControlsProps extends ComponentProps<'div'> {
   leftTools?: readonly TitlebarTool[]
   tools?: readonly TitlebarTool[]
   onOpenSettings: () => void
+  /** The workspace nav's new-session action — the rail row it used to sit on is gone. */
+  onNewSession?: () => void
 }
 
 /**
@@ -189,7 +191,7 @@ function useSidebarEdges(): { left: SidebarEdge; right: SidebarEdge } {
   }
 }
 
-export function TitlebarControls({ leftTools = [], tools = [], onOpenSettings }: TitlebarControlsProps) {
+export function TitlebarControls({ leftTools = [], tools = [], onNewSession, onOpenSettings }: TitlebarControlsProps) {
   const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
@@ -330,6 +332,7 @@ export function TitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
     icon: <TitlebarIcon name={row.codicon} />,
     id: row.id,
     label: t.sidebar.nav[row.id] ?? row.id,
+    onSelect: row.action === 'new-session' ? () => onNewSession?.() : undefined,
     tier: row.tier,
     to: row.route,
     tour: `sidebar-nav-${row.id}`

@@ -147,7 +147,6 @@ import {
   type SidebarNavContribution
 } from '../../routes'
 import type { SidebarNavItem } from '../../types'
-import { SIDEBAR_NAV } from './nav-items'
 import { type NewSessionSplitHandler, startNewSessionDrag } from '../new-session-drag'
 
 import { SidebarSectionAddButton } from './chrome'
@@ -416,7 +415,10 @@ export function ChatSidebar({
   const navPrefs = useContributions(SIDEBAR_NAV_PREFS_AREA)
 
   const navItems = useMemo(
-    () => applySidebarNavPrefs([...SIDEBAR_NAV, ...contributedNav].filter(shownInMode(interfaceMode)), navPrefs),
+    // LOCAL: every built-in nav row lives in the titlebar now (nav-items.tsx),
+    // so the rail's row is purely the plugin contribution surface — empty for a
+    // stock install, and the row itself is not rendered at all (see below).
+    () => applySidebarNavPrefs(contributedNav.filter(shownInMode(interfaceMode)), navPrefs),
     [contributedNav, interfaceMode, navPrefs]
   )
 
@@ -1527,136 +1529,141 @@ export function ChatSidebar({
       data-tour="sessions-sidebar"
     >
       <SidebarContent className="gap-0 overflow-hidden bg-transparent px-2.5">
-        <SidebarGroup className="shrink-0 p-0 pb-2 pt-1.5">
-          <SidebarGroupContent>
-            <SidebarMenu className={cn('flex-row items-center gap-1')}>
-              {navItems.map(item => {
-                const isInteractive = Boolean(item.action) || Boolean(item.route)
+        {/* LOCAL: the rail carries no built-in nav row — every row lives in
+            the titlebar (nav-items.tsx). A contributed row still brings this
+            row back, so a plugin page keeps its sidebar entry. */}
+        {navItems.length > 0 && (
+          <SidebarGroup className="shrink-0 p-0 pb-2 pt-1.5">
+            <SidebarGroupContent>
+              <SidebarMenu className={cn('flex-row items-center gap-1')}>
+                {navItems.map(item => {
+                  const isInteractive = Boolean(item.action) || Boolean(item.route)
 
-                const active =
-                  (item.id === 'capabilities' && currentView === 'capabilities') ||
-                  (item.id === 'messaging' && currentView === 'messaging') ||
-                  (item.id === 'artifacts' && currentView === 'artifacts') ||
-                  (item.id === 'cron' && currentView === 'cron') ||
-                  // Contributed rows light up at their own route.
-                  (currentView === 'extension' && Boolean(item.route) && pathname === item.route)
+                  const active =
+                    (item.id === 'capabilities' && currentView === 'capabilities') ||
+                    (item.id === 'messaging' && currentView === 'messaging') ||
+                    (item.id === 'artifacts' && currentView === 'artifacts') ||
+                    (item.id === 'cron' && currentView === 'cron') ||
+                    // Contributed rows light up at their own route.
+                    (currentView === 'extension' && Boolean(item.route) && pathname === item.route)
 
-                const isNewSession = item.id === 'new-session'
+                  const isNewSession = item.id === 'new-session'
 
-                const button = (
-                  <SidebarMenuButton
-                    aria-disabled={!isInteractive}
-                    className={cn(
-                      // Icon-only row (local customization): the label is no
-                      // longer painted, so the button shrinks to a 28px square
-                      // and the tooltip carries the text. `no-drag` still
-                      // applies: these rows sit directly under the titlebar's
-                      // [-webkit-app-region:drag] strips (app-shell.tsx), with
-                      // only 6px of clearance. Drag regions win hit-testing over
-                      // DOM (pointer-events can't override), and on Linux/WSLg
-                      // the resolved region has been observed to swallow clicks
-                      // on the top rows. Same carve-out as USER_BUBBLE_BASE_CLASS
-                      // in thread.tsx.
-                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent p-0 text-left text-[0.8125rem] font-medium text-(--ui-text-secondary) transition-colors duration-100 ease-out [-webkit-app-region:no-drag] hover:bg-(--ui-control-hover-background) hover:text-foreground hover:transition-none',
-                      active &&
-                        'border-(--ui-stroke-tertiary) bg-(--ui-control-active-background) text-foreground shadow-none hover:border-(--ui-stroke-tertiary)!',
-                      // The old Ctrl+N chip is gone with the label; the shortcut
-                      // still needs feedback, so the icon itself flashes.
-                      isNewSession && newSessionKbdFlash && 'bg-(--ui-control-active-background) text-foreground',
-                      !isInteractive &&
-                        'cursor-default hover:border-transparent hover:bg-transparent hover:text-inherit'
-                    )}
-                    // A tip anchored to the label points at the end of the
-                    // word; the row is what it's actually about.
-                    data-tip-region=""
-                    data-tour={`sidebar-nav-${item.id}`}
-                    onClick={() => {
-                      // A plain new session lands in whatever profile the live
-                      // gateway is on (= the active switcher context). null →
-                      // no swap. The switcher header is the single place to
-                      // change which profile that is.
-                      if (isNewSession) {
-                        $newChatProfile.set(null)
+                  const button = (
+                    <SidebarMenuButton
+                      aria-disabled={!isInteractive}
+                      className={cn(
+                        // Icon-only row (local customization): the label is no
+                        // longer painted, so the button shrinks to a 28px square
+                        // and the tooltip carries the text. `no-drag` still
+                        // applies: these rows sit directly under the titlebar's
+                        // [-webkit-app-region:drag] strips (app-shell.tsx), with
+                        // only 6px of clearance. Drag regions win hit-testing over
+                        // DOM (pointer-events can't override), and on Linux/WSLg
+                        // the resolved region has been observed to swallow clicks
+                        // on the top rows. Same carve-out as USER_BUBBLE_BASE_CLASS
+                        // in thread.tsx.
+                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent p-0 text-left text-[0.8125rem] font-medium text-(--ui-text-secondary) transition-colors duration-100 ease-out [-webkit-app-region:no-drag] hover:bg-(--ui-control-hover-background) hover:text-foreground hover:transition-none',
+                        active &&
+                          'border-(--ui-stroke-tertiary) bg-(--ui-control-active-background) text-foreground shadow-none hover:border-(--ui-stroke-tertiary)!',
+                        // The old Ctrl+N chip is gone with the label; the shortcut
+                        // still needs feedback, so the icon itself flashes.
+                        isNewSession && newSessionKbdFlash && 'bg-(--ui-control-active-background) text-foreground',
+                        !isInteractive &&
+                          'cursor-default hover:border-transparent hover:bg-transparent hover:text-inherit'
+                      )}
+                      // A tip anchored to the label points at the end of the
+                      // word; the row is what it's actually about.
+                      data-tip-region=""
+                      data-tour={`sidebar-nav-${item.id}`}
+                      onClick={() => {
+                        // A plain new session lands in whatever profile the live
+                        // gateway is on (= the active switcher context). null →
+                        // no swap. The switcher header is the single place to
+                        // change which profile that is.
+                        if (isNewSession) {
+                          $newChatProfile.set(null)
+                        }
+
+                        if (item.keybindActionId) {
+                          recordAction(item.keybindActionId, 'click')
+                        }
+
+                        onNavigate(item)
+                      }}
+                      onPointerDown={event => {
+                        // The "New session" row is a drag source too: drag it onto
+                        // a chat zone's tab strip / edge / center to create the
+                        // session exactly there (stack / split). The pointer drag
+                        // session owns the gesture — a sub-threshold release falls
+                        // through to the onClick above (ordinary new session), and
+                        // an engaged drag suppresses that click so it never
+                        // double-creates. The create callback sets $newChatProfile
+                        // itself (the suppressed click can't), so a dragged new
+                        // session lands in the same profile a click would.
+                        if (!isNewSession) {
+                          return
+                        }
+
+                        startNewSessionDrag(placement => {
+                          $newChatProfile.set(null)
+                          onNewSessionSplit(placement.dir, { anchor: placement.anchor, before: placement.before })
+                        }, event)
+                      }}
+                      tooltip={
+                        item.keybindActionId
+                          ? {
+                              children: (
+                                <TipKeybindLabel actionId={item.keybindActionId} text={s.nav[item.id] ?? item.label} />
+                              )
+                            }
+                          : (s.nav[item.id] ?? item.label)
                       }
+                      type="button"
+                    >
+                      <item.icon className="size-4 shrink-0 text-[color-mix(in_srgb,currentColor_72%,transparent)]" />
+                      {/* Icon-only row (local customization): the label stays in
+                          the accessibility tree via `sr-only`, so a screen reader
+                          — and the sidebar's own tests, which query by role+name —
+                          still read it, while the tooltip anchored to the button
+                          is what a sighted user sees on hover. `data-tour` sits on
+                          the button: a zero-size sr-only span cannot anchor the
+                          product tour's highlight. */}
+                      <span className="sr-only">{s.nav[item.id] ?? item.label}</span>
+                    </SidebarMenuButton>
+                  )
 
-                      if (item.keybindActionId) {
-                        recordAction(item.keybindActionId, 'click')
-                      }
-
-                      onNavigate(item)
-                    }}
-                    onPointerDown={event => {
-                      // The "New session" row is a drag source too: drag it onto
-                      // a chat zone's tab strip / edge / center to create the
-                      // session exactly there (stack / split). The pointer drag
-                      // session owns the gesture — a sub-threshold release falls
-                      // through to the onClick above (ordinary new session), and
-                      // an engaged drag suppresses that click so it never
-                      // double-creates. The create callback sets $newChatProfile
-                      // itself (the suppressed click can't), so a dragged new
-                      // session lands in the same profile a click would.
-                      if (!isNewSession) {
-                        return
-                      }
-
-                      startNewSessionDrag(placement => {
-                        $newChatProfile.set(null)
-                        onNewSessionSplit(placement.dir, { anchor: placement.anchor, before: placement.before })
-                      }, event)
-                    }}
-                    tooltip={
-                      item.keybindActionId
-                        ? {
-                            children: (
-                              <TipKeybindLabel actionId={item.keybindActionId} text={s.nav[item.id] ?? item.label} />
-                            )
-                          }
-                        : (s.nav[item.id] ?? item.label)
-                    }
-                    type="button"
-                  >
-                    <item.icon className="size-4 shrink-0 text-[color-mix(in_srgb,currentColor_72%,transparent)]" />
-                    {/* Icon-only row (local customization): the label stays in
-                        the accessibility tree via `sr-only`, so a screen reader
-                        — and the sidebar's own tests, which query by role+name —
-                        still read it, while the tooltip anchored to the button
-                        is what a sighted user sees on hover. `data-tour` sits on
-                        the button: a zero-size sr-only span cannot anchor the
-                        product tour's highlight. */}
-                    <span className="sr-only">{s.nav[item.id] ?? item.label}</span>
-                  </SidebarMenuButton>
-                )
-
-                // New session + route-backed pages can open in a split —
-                // right-click for the directional "Open in split" submenu.
-                return (
-                  <SidebarMenuItem key={item.id}>
-                    {isNewSession || item.route ? (
-                      <ContextMenu>
-                        <ContextMenuTrigger asChild>{button}</ContextMenuTrigger>
-                        <ContextMenuContent aria-label={s.nav[item.id] ?? item.label}>
-                          <SplitSubmenu
-                            kit={CONTEXT_SPLIT_KIT}
-                            label={s.row.openInSplit}
-                            onSplit={dir => {
-                              if (isNewSession) {
-                                onNewSessionSplit(dir)
-                              } else if (item.route) {
-                                openRouteTile(item.route, dir)
-                              }
-                            }}
-                          />
-                        </ContextMenuContent>
-                      </ContextMenu>
-                    ) : (
-                      button
-                    )}
-                  </SidebarMenuItem>
-                )
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+                  // New session + route-backed pages can open in a split —
+                  // right-click for the directional "Open in split" submenu.
+                  return (
+                    <SidebarMenuItem key={item.id}>
+                      {isNewSession || item.route ? (
+                        <ContextMenu>
+                          <ContextMenuTrigger asChild>{button}</ContextMenuTrigger>
+                          <ContextMenuContent aria-label={s.nav[item.id] ?? item.label}>
+                            <SplitSubmenu
+                              kit={CONTEXT_SPLIT_KIT}
+                              label={s.row.openInSplit}
+                              onSplit={dir => {
+                                if (isNewSession) {
+                                  onNewSessionSplit(dir)
+                                } else if (item.route) {
+                                  openRouteTile(item.route, dir)
+                                }
+                              }}
+                            />
+                          </ContextMenuContent>
+                        </ContextMenu>
+                      ) : (
+                        button
+                      )}
+                    </SidebarMenuItem>
+                  )
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
 
         <SidebarStorageCorruptNotice />
 

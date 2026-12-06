@@ -13,7 +13,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type CSSProperties, lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
-import { TITLEBAR_NAV } from '@/app/chat/sidebar/nav-items'
+import { NEW_SESSION_ITEM, TITLEBAR_NAV } from '@/app/chat/sidebar/nav-items'
 import { formatRefValue } from '@/components/assistant-ui/directive-text'
 import { StartupOverlay } from '@/components/boot-failure-overlay'
 import { ConfirmHost } from '@/components/confirm-host'
@@ -59,6 +59,7 @@ import {
 import { $previewTarget } from '@/store/preview'
 import {
   $activeGatewayProfile,
+  $newChatProfile,
   $profileScope,
   type AgentProfileRoute,
   ALL_PROFILES,
@@ -1003,6 +1004,15 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   // The tab-strip "+" and ⌘T share one action (see `openNewSessionTab`).
   const openNewSessionTab = useCallback(() => openNewSessionTabAction(openNewSessionTile), [openNewSessionTile])
 
+  // LOCAL: the workspace nav's new-session button moved into the titlebar; it
+  // runs the same path the sidebar row did — clear any quick-create profile
+  // pin, then let `selectSidebarItem` prepare the default target and start a
+  // fresh draft.
+  const startNewSession = useCallback(() => {
+    $newChatProfile.set(null)
+    selectSidebarItem(NEW_SESSION_ITEM)
+  }, [selectSidebarItem])
+
   // Archive the selected session (rebindable `session.archive` hotkey).
   const archiveSelectedSession = useCallback(() => {
     const sessionId = $selectedStoredSessionId.get()
@@ -1272,6 +1282,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
         {!isHudWindow() && !isBrowserWindow() && (
           <TitlebarControls
             leftTools={leftTitlebarTools}
+            onNewSession={startNewSession}
             onOpenSettings={() => navigate(SETTINGS_ROUTE)}
             tools={rightTitlebarTools}
           />
