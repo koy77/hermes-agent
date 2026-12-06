@@ -13,8 +13,10 @@ import { UserEditComposer } from '@/components/assistant-ui/thread/user-edit-com
 import { UserMessage } from '@/components/assistant-ui/thread/user-message'
 import { Intro, type IntroProps } from '@/components/chat/intro'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Slot } from '@/contrib/react/slot'
 import type { HermesGateway } from '@/hermes'
 import { useI18n } from '@/i18n'
+import { CHAT_TOP_AREA } from '@/lib/chat-top'
 import { $webappSignedOut } from '@/store/boot'
 import { notifyError } from '@/store/notifications'
 
@@ -186,10 +188,15 @@ export const Thread = memo(function Thread({
   return (
     <ThreadEditContext.Provider value={editContext}>
       <div
-        className="relative grid h-full min-h-0 max-w-full grid-rows-[minmax(0,1fr)] overflow-hidden bg-transparent contain-[layout_paint]"
+        className="relative flex h-full min-h-0 max-w-full flex-col overflow-hidden bg-transparent contain-[layout_paint]"
         data-slot="thread"
       >
-        {!signedOut && (
+        {/* Plugin telemetry row (quota counters, agent time): page-level, so it
+            sits above the transcript and the intro splash, never in the
+            titlebar over the sidebar. Empty area → no height. */}
+        <Slot area={CHAT_TOP_AREA} />
+        <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden">
+          {!signedOut && (
           <>
             <ThreadMessageList
               clampToComposer={clampToComposer}
@@ -214,6 +221,7 @@ export const Thread = memo(function Thread({
           open={Boolean(restoreConfirmTarget)}
           title={copy.restoreTitle}
         />
+        </div>
       </div>
     </ThreadEditContext.Provider>
   )
