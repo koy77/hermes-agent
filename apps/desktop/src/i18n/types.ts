@@ -2792,6 +2792,7 @@ export interface Translations extends NoticeTranslations {
   sidebar: {
     filter: {
       grouping: string
+      ungrouped: string
       ordering: string
       show: string
       filters: string

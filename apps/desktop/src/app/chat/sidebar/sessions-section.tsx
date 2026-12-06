@@ -161,6 +161,9 @@ interface SidebarSessionsSectionProps {
   activeProjectId?: null | string
   labelMeta?: React.ReactNode
   labelIcon?: React.ReactNode
+  // Drop the whole header row (title, new-session and filter buttons). With no
+  // header there is nothing to fold, so the section stays open.
+  hideHeader?: boolean
   // When false the section header is static (no caret/toggle) and always open.
   collapsible?: boolean
   sortable?: boolean
@@ -234,6 +237,7 @@ export function SidebarSessionsSection({
   activeProjectId,
   labelMeta,
   labelIcon,
+  hideHeader = false,
   collapsible = true,
   sortable = false,
   manualOrderIds,
@@ -253,7 +257,7 @@ export function SidebarSessionsSection({
   const dotStates = useStore($sessionDotStateById)
   const nodeOpen = useStore($sidebarWorkspaceNodeOpen)
   const isListGroupOpen = useCallback((key: string) => nodeOpen[listGroupNodeId(key)] ?? true, [nodeOpen])
-  const sectionOpen = collapsible ? open : true
+  const sectionOpen = collapsible && !hideHeader ? open : true
   const hasGroupedSessions = Boolean(groups?.some(group => group.sessions.length > 0 || group.mode === 'profile'))
   // A defined project list is itself content (even an empty project should
   // render as a drill-in row so the user can see it exists).
@@ -395,18 +399,20 @@ export function SidebarSessionsSection({
   // together. Compute boundaries from the whole pool, just like Updated.
   const renderPreviewRows = useCallback(
     (items: SessionInfo[], projectId: string) => {
-      const rows = groupEntriesByRecency(
-        flattenSessionsWithBranches(items),
-        undefined,
-        undefined,
-        showAllSessions ? Infinity : 2
+      const entries = flattenSessionsWithBranches(items)
+
+      // Date dividers only when the user picked Date; otherwise a straight list.
+      const rows = (
+        grouping === 'date'
+          ? groupEntriesByRecency(entries, undefined, undefined, showAllSessions ? Infinity : 2)
+          : toSessionRows(entries)
       ).map(row => (row.kind === 'divider' ? { ...row, key: `project:${projectId}:${row.key}` } : row))
 
       const ordered = manualOrderIds?.length ? orderRowsWithinGroups(rows, manualOrderIds) : rows
 
       return hideCollapsedGroupRows(ordered, isListGroupOpen).map(row => renderListRow(row, false))
     },
-    [isListGroupOpen, manualOrderIds, renderListRow, showAllSessions]
+    [grouping, isListGroupOpen, manualOrderIds, renderListRow, showAllSessions]
   )
 
   // Same as `renderRows`, but with date dividers folded in — used for
@@ -630,15 +636,17 @@ export function SidebarSessionsSection({
 
   return (
     <SidebarGroup className={cn(rootClassName, DROP_TARGET_RING)} {...sessionDropTargetProps(pinned)}>
-      <SidebarSectionHeader
-        action={headerAction}
-        collapsible={collapsible}
-        icon={labelIcon}
-        label={label}
-        meta={labelMeta}
-        onToggle={onToggle}
-        open={sectionOpen}
-      />
+      {!hideHeader && (
+        <SidebarSectionHeader
+          action={headerAction}
+          collapsible={collapsible}
+          icon={labelIcon}
+          label={label}
+          meta={labelMeta}
+          onToggle={onToggle}
+          open={sectionOpen}
+        />
+      )}
       {sectionOpen && (
         <SidebarGroupContent className={resolvedContentClassName}>
           {inner}

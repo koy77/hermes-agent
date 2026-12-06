@@ -3183,6 +3183,7 @@ export const en: Translations = {
   sidebar: {
     filter: {
       grouping: 'Grouping',
+      ungrouped: 'No grouping',
       ordering: 'Ordering',
       show: 'Show',
       filters: 'Filters',

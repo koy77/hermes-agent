@@ -681,3 +681,64 @@ describe('explicit worktree dismissal', () => {
     await waitFor(() => expect(screen.getByTitle(/feature/)).toBeTruthy())
   })
 })
+
+describe('straight list by default', () => {
+  const now = Math.floor(Date.now() / 1000)
+
+  const sessionAgo = (id: string, days: number) =>
+    ({
+      handoff_platform: null,
+      handoff_state: null,
+      id,
+      last_active: now - days * 24 * 60 * 60,
+      profile: 'default',
+      started_at: now - days * 24 * 60 * 60
+    }) as unknown as SessionInfo
+
+  const spread = [sessionAgo('fresh', 0), sessionAgo('three', 3), sessionAgo('ten', 10), sessionAgo('forty', 40)]
+  const DIVIDER_TEXT = /Yesterday|Last week|This week|Earlier|This month|Last month|Older|Today/
+
+  it('renders every session with no date dividers unless grouping asks for them', () => {
+    const { container } = render(<SidebarSessionsSection {...baseProps()} label="Sessions" sessions={spread} />)
+
+    expect(container.querySelectorAll('[data-testid^="session-row-"]')).toHaveLength(4)
+    expect(container.textContent).not.toMatch(DIVIDER_TEXT)
+  })
+
+  it('still draws date dividers once the user picks Date', () => {
+    const { container } = render(
+      <SidebarSessionsSection {...baseProps()} grouping="date" label="Sessions" sessions={spread} />
+    )
+
+    expect(container.textContent).toMatch(DIVIDER_TEXT)
+  })
+
+  it('drops the whole header row when hideHeader is set', () => {
+    render(
+      <SidebarSessionsSection
+        {...baseProps()}
+        headerAction={<button type="button">Filter sessions</button>}
+        hideHeader
+        label="Sessions"
+        sessions={spread}
+      />
+    )
+
+    expect(screen.queryByText('Sessions')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Filter sessions' })).toBeNull()
+  })
+
+  it('keeps the header row when hideHeader is off', () => {
+    render(
+      <SidebarSessionsSection
+        {...baseProps()}
+        headerAction={<button type="button">Filter sessions</button>}
+        label="Sessions"
+        sessions={spread}
+      />
+    )
+
+    expect(screen.getByText('Sessions')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Filter sessions' })).toBeTruthy()
+  })
+})

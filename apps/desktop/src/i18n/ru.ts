@@ -2427,6 +2427,7 @@ export const ruOverrides = {
     profileRail: 'Панель профилей',
     filter: {
       grouping: 'Группировка',
+      ungrouped: 'Без группировки',
       ordering: 'Сортировка',
       show: 'Показывать',
       inboxStyle: 'Стиль «Входящие»',

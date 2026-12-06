@@ -24,6 +24,14 @@ beforeEach(() => {
 })
 
 describe('the sidebar as it ships', () => {
+  it('opens as a straight list, with date one pick away', () => {
+    expect($sidebarGrouping.get()).toBe('none')
+
+    setSidebarGrouping('date')
+
+    expect($sidebarGrouping.get()).toBe('date')
+  })
+
   it('remembers expanded project previews across grouping changes and clears them on reset', () => {
     expect($sidebarShowAllSessions.get()).toBe(false)
     setSidebarGrouping('project')
@@ -58,19 +66,19 @@ describe('the sidebar as it ships', () => {
 
     resetSidebarView()
 
-    expect($sidebarGrouping.get()).toBe('date')
+    expect($sidebarGrouping.get()).toBe('none')
     expect($sidebarOrdering.get()).toBe('updated')
     expect($sidebarRowMeta.get()).toEqual(['preview', 'updated'])
     expect($sidebarViewCustomized.get()).toBe(false)
   })
 
-  it('ships by date in the all-profiles scope too, and resets back to it', () => {
+  it('ships flat in the all-profiles scope too, and resets back to it', () => {
     $showAllProfiles.set(true)
     setSidebarGrouping('profile')
 
     resetSidebarView()
 
-    expect($sidebarGrouping.get()).toBe('date')
+    expect($sidebarGrouping.get()).toBe('none')
     expect($sidebarViewCustomized.get()).toBe(false)
   })
 
@@ -82,7 +90,7 @@ describe('the sidebar as it ships', () => {
     resetSidebarView()
     $showAllProfiles.set(false)
 
-    expect($sidebarGrouping.get()).toBe('date')
+    expect($sidebarGrouping.get()).toBe('none')
   })
 
   it('turns all-profiles on when the user groups by profile, since that is the ask', () => {

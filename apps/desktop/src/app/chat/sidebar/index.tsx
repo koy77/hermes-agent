@@ -1835,10 +1835,15 @@ export function ChatSidebar({
                 }
                 forceEmptyState={showSessionSkeletons}
                 // Archived is a plain list, and so is a magnitude-ranked one.
-                // Otherwise project lanes stay chronological whatever the flat
-                // list does — only the flat list can swap its dividers for
-                // WORKING / DONE.
-                grouping={showArchived || rankedGlobally ? 'none' : grouping === 'status' ? 'status' : 'date'}
+                // Otherwise the flat list's grouping applies here too, project
+                // lanes included: 'none' (the default) is a straight list.
+                grouping={
+                  showArchived || rankedGlobally || grouping === 'none'
+                    ? 'none'
+                    : grouping === 'status'
+                      ? 'status'
+                      : 'date'
+                }
                 groups={displayAgentGroups}
                 headerAction={
                   // One cluster, not a fragment: the header is justify-between,
@@ -1931,6 +1936,9 @@ export function ChatSidebar({
                     )}
                   </div>
                 }
+                // The plain session list has no header row at all: no title and no
+                // new-session or filter buttons. Project titles keep their header.
+                hideHeader={sessionsLabel === s.sessions}
                 label={sessionsLabel}
                 labelMeta={
                   worktreeGroupingActive ? (

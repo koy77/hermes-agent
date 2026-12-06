@@ -118,6 +118,7 @@ export function SidebarFilterMenu({ className }: { className?: string }) {
   const f = t.sidebar.filter
 
   const GROUPING_OPTIONS: Record<SidebarGrouping, Omit<Option<SidebarGrouping>, 'id'>> = {
+    none: { icon: 'list-flat', label: f.ungrouped },
     date: { icon: 'clock', label: f.updated },
     profile: { icon: 'account', label: f.profile },
     project: { icon: 'root-folder', label: f.project },
