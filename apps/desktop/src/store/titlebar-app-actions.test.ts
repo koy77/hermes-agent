@@ -15,10 +15,11 @@ describe('titlebarAppActionsClusterCounts', () => {
     }
   })
 
-  it('releases the space of every tool Simple mode hides, on both sides', () => {
-    // Sidebar toggle + what Simple keeps of the app actions; nothing fixed on the right.
-    expect(titlebarAppActionsClusterCounts('right', 0, 0, 'simple')).toEqual({ left: 1, right: 2 })
-    expect(titlebarAppActionsClusterCounts('left', 0, 0, 'simple')).toEqual({ left: 3, right: 0 })
+  it('releases the space of every tool the install hides, on both sides', () => {
+    // Only the settings gear survives the install's hidden set and Simple mode;
+    // the sidebar toggle is the one fixed button on the left.
+    expect(titlebarAppActionsClusterCounts('right', 0, 0, 'simple')).toEqual({ left: 1, right: 1 })
+    expect(titlebarAppActionsClusterCounts('left', 0, 0, 'simple')).toEqual({ left: 2, right: 0 })
   })
 })
 

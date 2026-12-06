@@ -40,6 +40,19 @@ export const TITLEBAR_FIXED_TOOLS = {
 
 export type TitlebarFixedToolId = keyof typeof TITLEBAR_FIXED_TOOLS
 
+/**
+ * LOCAL (this install): tools the owner removed from the titlebar — side swap,
+ * HUD and the layout editor. Their actions stay on their keybinds / palette
+ * entries; only the buttons are gone. Listed (not deleted) so one line brings a
+ * button back, and read by BOTH the renderer filter and the width reservation
+ * below, so a removed button also releases the space it held.
+ */
+export const HIDDEN_TITLEBAR_TOOL_IDS: ReadonlySet<TitlebarFixedToolId> = new Set<TitlebarFixedToolId>([
+  'flip-panes',
+  'hud',
+  'layout'
+])
+
 /** The app actions that follow `side`; the sidebar toggle is always left, flip and the right-sidebar toggle always right. */
 const APP_ACTION_IDS: readonly TitlebarFixedToolId[] = ['settings', 'layout', 'hud']
 const RIGHT_FIXED_IDS: readonly TitlebarFixedToolId[] = ['flip-panes', 'right-sidebar']
@@ -51,10 +64,10 @@ export function titlebarAppActionsClusterCounts(
   rightExtras = 0,
   mode: InterfaceMode = DEFAULT_INTERFACE_MODE
 ): { left: number; right: number } {
-  const shown = shownInMode(mode)
+  const shown = (id: TitlebarFixedToolId) => !HIDDEN_TITLEBAR_TOOL_IDS.has(id) && shownInMode(mode)(TITLEBAR_FIXED_TOOLS[id])
   const sidebar = 1
-  const appActions = APP_ACTION_IDS.filter(id => shown(TITLEBAR_FIXED_TOOLS[id])).length
-  const rightFixed = RIGHT_FIXED_IDS.filter(id => shown(TITLEBAR_FIXED_TOOLS[id])).length
+  const appActions = APP_ACTION_IDS.filter(shown).length
+  const rightFixed = RIGHT_FIXED_IDS.filter(shown).length
 
   if (side === 'left') {
     return { left: sidebar + appActions + leftExtras, right: rightFixed + rightExtras }

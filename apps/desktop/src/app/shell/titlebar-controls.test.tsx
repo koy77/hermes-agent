@@ -291,7 +291,7 @@ describe('titlebar app-action cluster', () => {
     }
   })
 
-  it('moves settings, layout, and HUD to the left when the appearance setting says left', () => {
+  it('moves settings to the left when the appearance setting says left', () => {
     setTitlebarAppActionsSide('left')
     renderControls('/')
 
@@ -299,9 +299,11 @@ describe('titlebar app-action cluster', () => {
     const right = screen.getByLabelText('App controls')
 
     expect(within(left).getByLabelText('Open settings')).toBeTruthy()
-    expect(within(left).getByLabelText('Layout editor')).toBeTruthy()
-    expect(within(left).getByLabelText('HUD mode')).toBeTruthy()
     expect(within(right).queryByLabelText('Open settings')).toBeNull()
+    // LOCAL: layout editor and HUD are hidden on this install, so the cluster
+    // move carries the gear only — the hidden set wins on either side.
+    expect(screen.queryByLabelText('Layout editor')).toBeNull()
+    expect(screen.queryByLabelText('HUD mode')).toBeNull()
   })
 
   it('keeps HUD hidden in the browser on either app-action side', () => {
@@ -315,6 +317,6 @@ describe('titlebar app-action cluster', () => {
     act(() => setTitlebarAppActionsSide('left'))
     expect(screen.queryByLabelText('HUD mode')).toBeNull()
     expect(within(screen.getByLabelText('Window controls')).getByLabelText('Open settings')).toBeTruthy()
-    expect(screen.getByLabelText('Layout editor')).toBeTruthy()
+    expect(screen.queryByLabelText('Layout editor')).toBeNull()
   })
 })

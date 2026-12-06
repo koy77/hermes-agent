@@ -34,7 +34,12 @@ import {
 } from '@/store/layout'
 import { REVIEW_PANE_ID } from '@/store/review'
 import { $unreadSessionCount } from '@/store/session-dot-state'
-import { $titlebarAppActionsSide, TITLEBAR_FIXED_TOOLS } from '@/store/titlebar-app-actions'
+import {
+  $titlebarAppActionsSide,
+  HIDDEN_TITLEBAR_TOOL_IDS,
+  TITLEBAR_FIXED_TOOLS,
+  type TitlebarFixedToolId
+} from '@/store/titlebar-app-actions'
 
 import { appViewForPath, hidesFixedTitlebarClusters, isOverlayView } from '../routes'
 
@@ -194,9 +199,11 @@ export function TitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
   const interfaceMode = useStore($interfaceMode)
   const unreadBadge = unreadCount > 0 ? unreadCount : undefined
   const unreadHint = unreadBadge ? ` · ${t.titlebar.unreadSessions(unreadBadge)}` : ''
-  // One filter for every cluster: a tool's own `hidden`, then the mode's tier.
+  // One filter for every cluster: the install's hidden set, then a tool's own
+  // `hidden`, then the mode's tier.
   const shown = shownInMode(interfaceMode)
-  const visibleTool = (tool: TitlebarTool) => !tool.hidden && shown(tool)
+  const visibleTool = (tool: TitlebarTool) =>
+    !HIDDEN_TITLEBAR_TOOL_IDS.has(tool.id as TitlebarFixedToolId) && !tool.hidden && shown(tool)
 
   // `titleBar.*` slot content is mount-scoped — a page's <Contribute> registers
   // only while that surface is up — so a non-empty area means a page is
