@@ -291,6 +291,21 @@ describe('titlebar app-action cluster', () => {
     }
   })
 
+  it('renders the workspace nav in the right cluster, left of the gear', () => {
+    renderControls('/')
+
+    const right = screen.getByLabelText('App controls')
+
+    // LOCAL: moved out of the sidebar rail; `new-session` stays beside the list.
+    for (const name of ['Capabilities', 'Messaging', 'Artifacts', 'Scheduled jobs']) {
+      expect(within(right).getByRole('button', { name })).toBeTruthy()
+    }
+
+    expect(within(right).queryByRole('button', { name: 'New session' })).toBeNull()
+    // The gear keeps its place in the same cluster, after the nav.
+    expect(within(right).getByLabelText('Open settings')).toBeTruthy()
+  })
+
   it('moves settings to the left when the appearance setting says left', () => {
     setTitlebarAppActionsSide('left')
     renderControls('/')

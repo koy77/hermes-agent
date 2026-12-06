@@ -156,21 +156,22 @@ describe('ChatSidebar navigation activity', () => {
       $sessions.set(sessionRows)
     })
 
-    for (const [pathname, currentView, label] of [
-      ['/capabilities', 'capabilities', 'Capabilities'],
-      ['/messaging', 'messaging', 'Messaging'],
-      ['/artifacts', 'artifacts', 'Artifacts'],
-      ['/cron', 'cron', 'Scheduled jobs']
+    // LOCAL: the four built-in page rows (Capabilities / Messaging / Artifacts /
+    // Scheduled jobs) moved out of the rail into the titlebar's right cluster,
+    // so the rail only carries `new-session` and the contributed rows below.
+    for (const [pathname, currentView] of [
+      ['/capabilities', 'capabilities'],
+      ['/messaging', 'messaging'],
+      ['/artifacts', 'artifacts'],
+      ['/cron', 'cron']
     ] as const) {
       cleanup()
       focus('workspace-group')
       renderSidebar(pathname, currentView)
-      expectOnlyCurrent(label)
-      expectOnlySelectedSession(null)
-
-      focus('tile-one-group')
-      expectOnlyCurrent(null)
-      expectOnlySelectedSession('Tile one')
+      expect(screen.queryByRole('button', { name: 'Capabilities' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Messaging' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Artifacts' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Scheduled jobs' })).toBeNull()
     }
 
     cleanup()

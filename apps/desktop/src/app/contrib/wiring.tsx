@@ -13,6 +13,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type CSSProperties, lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
+import { TITLEBAR_NAV } from '@/app/chat/sidebar/nav-items'
 import { formatRefValue } from '@/components/assistant-ui/directive-text'
 import { StartupOverlay } from '@/components/boot-failure-overlay'
 import { ConfirmHost } from '@/components/confirm-host'
@@ -1232,7 +1233,12 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   const shownTool = shownInMode(interfaceMode)
   const paneToolCount = rightTitlebarTools.filter(tool => !tool.hidden && shownTool(tool)).length
   const leftExtraCount = leftTitlebarTools.filter(tool => !tool.hidden && shownTool(tool)).length
-  const clusters = titlebarAppActionsClusterCounts(appActionsSide, leftExtraCount, 0, interfaceMode)
+  // LOCAL: the workspace nav (Capabilities / Messaging / Artifacts / Cron) now
+  // renders in the right cluster, left of the gear — its buttons are part of
+  // that cluster's width, so the pane-tools cluster and the tab strip stay clear
+  // of them.
+  const navToolCount = TITLEBAR_NAV.filter(row => shownTool(row)).length
+  const clusters = titlebarAppActionsClusterCounts(appActionsSide, leftExtraCount, navToolCount, interfaceMode)
   const systemToolsWidth = titlebarToolsWidthCss(clusters.right)
 
   const titlebarToolsWidth =

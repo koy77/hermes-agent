@@ -3,6 +3,7 @@ import { useStore } from '@nanostores/react'
 import { type ComponentProps, type MouseEvent, type ReactNode, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
+import { TITLEBAR_NAV } from '@/app/chat/sidebar/nav-items'
 import { hudTargetSessionId } from '@/app/hud/handoff'
 import { PANE_TOGGLE_REVEAL_EVENT } from '@/components/pane-shell'
 import { toggleLayoutEditMode } from '@/components/pane-shell/edit-mode'
@@ -318,6 +319,22 @@ export function TitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
 
   const view = appViewForPath(location.pathname)
 
+  // LOCAL: the workspace nav moved out of the sidebar rail into this cluster —
+  // `new-session` stays beside the session list, the four page rows sit left of
+  // the gear. Same glyphs, same translated labels + keybind hints, same tiers
+  // as the rail rows, and `data-tour` keeps the product tour and the tips
+  // catalogue pointing at them from their new home.
+  const navTools: TitlebarTool[] = TITLEBAR_NAV.map(row => ({
+    actionId: row.keybindActionId,
+    active: view === row.id,
+    icon: <TitlebarIcon name={row.codicon} />,
+    id: row.id,
+    label: t.sidebar.nav[row.id] ?? row.id,
+    tier: row.tier,
+    to: row.route,
+    tour: `sidebar-nav-${row.id}`
+  }))
+
   // Route changes can replace measured clusters without resizing the panels.
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(TITLEBAR_CHROME_CHANGED_EVENT))
@@ -373,6 +390,7 @@ export function TitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
   ).filter(visibleTool)
 
   const visibleSystemTools = appActionsSide === 'right' ? systemTools.filter(visibleTool) : []
+  const visibleNavTools = navTools.filter(visibleTool)
   const visiblePaneTools = tools.filter(visibleTool)
   const visibleRightFixedTools = [flipTool, sidebarTool, rightSidebarTool].filter(visibleTool)
 
@@ -405,6 +423,9 @@ export function TitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
         className={cn(titlebarToolClusterClass, 'right-(--titlebar-tools-right) top-(--titlebar-controls-top)')}
         data-titlebar-cluster="right"
       >
+        {visibleNavTools.map(tool => (
+          <TitlebarToolButton key={tool.id} navigate={navigate} tool={tool} />
+        ))}
         {visibleSystemTools.map(tool => (
           <TitlebarToolButton key={tool.id} navigate={navigate} tool={tool} />
         ))}
