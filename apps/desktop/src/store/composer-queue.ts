@@ -44,6 +44,9 @@ export interface QueuedPromptEntry {
   /** The queued-row verbs the owner serves for a server row (`steer`, `replace`); none from an
    *  owner that predates them. Projected from the pending snapshot, never set locally. */
   serverControls?: string[]
+  /** A server row whose attachments live on the owner. Its text can still be sent as a fresh
+   *  message, but the media would be left behind: the row offers no re-send. */
+  serverMedia?: boolean
   text: string
   /** What the queue panel and the sent bubble show, when it differs from the
    *  text the agent receives. A queued `/skill` invocation carries the whole

@@ -22,7 +22,9 @@ export interface ComposerQueueSlotInputs {
   queueEdit: QueueEditState | null
   queueParked: boolean
   queuedPrompts: QueuedPromptEntry[]
-  sendQueuedNow: (id: string) => unknown
+  /** Manual send of one queued row: a local row delivers as before, a server row is withdrawn
+   *  from the owner's FIFO and sent as a fresh message (the panel's double click and ↵). */
+  sendQueuedAsNew: (id: string) => Promise<boolean>
   sessionId: null | string | undefined
   steerQueuedNow: (id: string) => unknown
   t: Translations
@@ -78,7 +80,7 @@ export function renderComposerQueueSlot({
   queueEdit,
   queueParked,
   queuedPrompts,
-  sendQueuedNow,
+  sendQueuedAsNew,
   sessionId,
   steerQueuedNow,
   t
@@ -131,7 +133,7 @@ export function renderComposerQueueSlot({
           void drainNextQueued()
         }
       }}
-      onSendNow={id => void sendQueuedNow(id)}
+      onSendNow={id => void sendQueuedAsNew(id)}
       onSteerNow={id => {
         // A server row is steered by its owner, which consumes the admission so it never also runs;
         // the pending fanout retires the card.

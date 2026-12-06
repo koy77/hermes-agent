@@ -25,7 +25,7 @@ function renderSlot(
     queueEdit: null,
     queueParked: false,
     queuedPrompts: getQueuedPrompts('stored'),
-    sendQueuedNow: vi.fn(),
+    sendQueuedAsNew: vi.fn(async () => true),
     sessionId: 'runtime-1',
     steerQueuedNow: vi.fn(),
     t: en,

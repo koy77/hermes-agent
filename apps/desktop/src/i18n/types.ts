@@ -3015,6 +3015,8 @@ export interface Translations extends NoticeTranslations {
     queueResumeTip: string
     queueStuckTitle: string
     queueStuckBody: string
+    queueResendMediaTitle: string
+    queueResendMediaBody: string
     queueDroppedTitle: string
     queueDroppedBody: string
     terminalSelectionMissingTitle: string

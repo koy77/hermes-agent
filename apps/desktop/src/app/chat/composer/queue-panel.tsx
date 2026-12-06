@@ -21,6 +21,7 @@ interface QueuePanelProps {
   onEdit: (entry: QueuedPromptEntry) => void
   /** Lift a park (explicit Stop/Esc halt) and let the queue flow again. */
   onResume: () => void
+  /** Send one row now: the trailing ↵ (local rows) and a double click on any queued row. */
   onSendNow: (id: string) => void
   /** Deliver an entry as a mid-turn redirect (no interrupt). Absent when the
    *  host has no steer path — the affordance hides rather than dead-clicks. */
@@ -100,6 +101,7 @@ export function QueuePanel({
         dismiss={{ label: c.queueDelete, onDismiss: () => onDelete(entry.id) }}
         key={entry.id}
         leading={<Codicon className="text-muted-foreground/70" name="comment" size="0.8rem" />}
+        onDoubleClick={lost ? undefined : () => onSendNow(entry.id)}
         trailing={
           <>
             {canExpand && (

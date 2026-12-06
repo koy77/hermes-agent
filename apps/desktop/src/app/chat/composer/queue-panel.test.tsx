@@ -13,7 +13,7 @@ const entry = (id: string, text: string): QueuedPromptEntry => ({
   text
 })
 
-function renderPanel(entries: QueuedPromptEntry[], onDiscardLost?: (id: string) => void) {
+function renderPanel(entries: QueuedPromptEntry[], onDiscardLost?: (id: string) => void, onSendNow?: (id: string) => void) {
   return render(
     <I18nProvider configClient={{ getConfig: async () => ({}), saveConfig: async () => ({ ok: true }) }}>
       <QueuePanel
@@ -24,7 +24,7 @@ function renderPanel(entries: QueuedPromptEntry[], onDiscardLost?: (id: string) 
         onDiscardLost={onDiscardLost}
         onEdit={vi.fn()}
         onResume={vi.fn()}
-        onSendNow={vi.fn()}
+        onSendNow={onSendNow ?? vi.fn()}
         parked={false}
       />
     </I18nProvider>
@@ -117,5 +117,38 @@ describe('QueuePanel lost turn', () => {
       </I18nProvider>
     )
     expect(await screen.findByText('Turn lost during restart')).toBeTruthy()
+  })
+})
+
+// A double click on a row delivers it into the chat now: the gesture the owner asked for instead
+// of hunting the trailing send button (which only local rows carry).
+describe('QueuePanel double click', () => {
+  it('sends the clicked row now and leaves the lost turn to its Discard', async () => {
+    const onSendNow = vi.fn()
+    const view = renderPanel(
+      [{ ...entry('lost', 'doomed turn'), serverStatus: 'unknown' }, entry('mine', 'send me now')],
+      undefined,
+      onSendNow
+    )
+
+    fireEvent.click(await view.findByRole('button', { name: /queued/i }))
+    fireEvent.doubleClick(await screen.findByText('send me now'))
+
+    expect(onSendNow).toHaveBeenCalledWith('mine')
+
+    onSendNow.mockClear()
+    fireEvent.doubleClick(screen.getAllByText('doomed turn')[0]!)
+
+    expect(onSendNow).not.toHaveBeenCalled()
+  })
+
+  it('leaves a double click on a row control to that control', async () => {
+    const onSendNow = vi.fn()
+    const view = renderPanel([entry('mine', 'send me now')], undefined, onSendNow)
+
+    fireEvent.click(await view.findByRole('button', { name: /queued/i }))
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(onSendNow).not.toHaveBeenCalled()
   })
 })

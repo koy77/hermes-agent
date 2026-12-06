@@ -18,6 +18,9 @@ interface PendingSubmission {
   seen?: PendingSnapshotFence
   /** The snapshot's queued-row controls; carried to the card only, never journaled. */
   controls?: string[]
+  /** The snapshot's own media flag: the row's attachments live on the owner, so a card cannot
+   *  re-send it as a fresh message. Carried to the card only, like `controls`. */
+  media?: boolean
 }
 
 /** A canonical pending snapshot's place in its session's event order: the replay epoch and the
@@ -140,6 +143,7 @@ function mergeReceipt(held: PendingSubmission | undefined, next: PendingSubmissi
     ...strong,
     text: strong.text || weak.text,
     displayText: strong.displayText ?? weak.displayText,
+    media: strong.media ?? weak.media,
     ...(seen ? { seen } : {})
   }
 }
@@ -219,7 +223,8 @@ function collectReceipts(value: RawReceipts, known: Record<string, PendingSubmis
       id,
       text: typeof raw.user === 'string' ? raw.user : (known[id]?.text ?? ''),
       status: stale ? known[id].status : raw.status,
-      ...(Array.isArray(raw.controls) ? { controls: raw.controls.filter((c: unknown) => typeof c === 'string') } : {})
+      ...(Array.isArray(raw.controls) ? { controls: raw.controls.filter((c: unknown) => typeof c === 'string') } : {}),
+      ...(raw.media === true ? { media: true } : {})
     })
   }
 
@@ -251,7 +256,13 @@ function projectQueue(
 
     if (receipt) {
       if (receipt.status !== 'started') {
-        next.push({ ...entry, id: receipt.id, serverStatus: receipt.status, serverControls: receipt.controls })
+        next.push({
+          ...entry,
+          id: receipt.id,
+          serverStatus: receipt.status,
+          serverControls: receipt.controls,
+          ...(receipt.media ? { serverMedia: true } : {})
+        })
       }
 
       receipts.delete(receipt.id)
@@ -269,7 +280,8 @@ function projectQueue(
         attachments: [],
         queuedAt: Date.now(),
         serverStatus: receipt.status,
-        serverControls: receipt.controls
+        serverControls: receipt.controls,
+        ...(receipt.media ? { serverMedia: true } : {})
       })
     }
   }

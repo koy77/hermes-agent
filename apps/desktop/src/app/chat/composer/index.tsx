@@ -367,6 +367,7 @@ export function ChatBar({
     queueEdit,
     queueParked,
     queuedPrompts,
+    sendQueuedAsNew,
     sendQueuedNow,
     steerQueuedNow,
     stepQueuedEdit
@@ -1334,7 +1335,7 @@ export function ChatBar({
                 queueEdit,
                 queueParked,
                 queuedPrompts,
-                sendQueuedNow,
+                sendQueuedAsNew,
                 sessionId,
                 steerQueuedNow,
                 t

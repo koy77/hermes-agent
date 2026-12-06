@@ -69,6 +69,9 @@ class PendingAdmission(AdmissionReceipt):
     # A queued admission in transfer to the running turn (``prompt.steer_queued``): it reads ``started``
     # but goes back to its queue place if its text never reached that turn.
     steering: bool = False
+    # The row carries media the owner holds for its turn. Those references live server-side, so a
+    # viewer cannot re-send the row as a fresh message without losing them: it never offers that.
+    media: bool = False
 
 
 @dataclass(frozen=True)

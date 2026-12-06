@@ -462,8 +462,11 @@ class SessionAuthority:
         if text is None:
             text = payload.get('native_text_v1', {}).get('event', {}).get('text', '')
         from gateway.session_queued_controls import queued_controls
+        from gateway.session_ingress_media import admission_media_references
+        media = bool(admission_media_references(payload) or payload.get('api_turn_v1', {}).get('media'))
         return PendingAdmission(**vars(self._receipt(row)), input_id=row['request_id'], text=text,
-                                controls=queued_controls(self, row), steering=row['outcome'] == STEERING)
+                                controls=queued_controls(self, row), media=media,
+                                steering=row['outcome'] == STEERING)
 
     def _publish_pending(self, ref):
         from gateway.session_retirement import restore_retired

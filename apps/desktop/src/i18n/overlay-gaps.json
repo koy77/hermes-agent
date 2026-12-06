@@ -361,6 +361,8 @@
   "common.formatJson": ["ar"],
   "common.tryHint": ["ar"],
   "composer.hiddenQueued": ["ar","ja","ru","zh","zh-hant"],
+  "composer.queueResendMediaBody": ["ar","de","es","fr","ja","zh","zh-hant"],
+  "composer.queueResendMediaTitle": ["ar","de","es","fr","ja","zh","zh-hant"],
   "composer.queueResume": ["ar"],
   "composer.queueResumeTip": ["ar"],
   "composer.queuedPaused": ["ar"],

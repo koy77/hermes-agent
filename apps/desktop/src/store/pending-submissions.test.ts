@@ -46,6 +46,18 @@ it('carries the queued-row controls the owner lists onto the card, and none when
   expect(Object.values(readPendingSubmissions('chat')).some(entry => 'controls' in entry)).toBe(false)
 })
 
+it('carries the owner media flag onto the card so a row with attachments is never re-sent', () => {
+  reconcilePendingSubmissions('media', [
+    { admission_id: 'photo', status: 'queued', user: 'see photo', media: true },
+    { admission_id: 'plain', status: 'queued', user: 'plain words' }
+  ])
+
+  expect(getQueuedPrompts('media').map(({ id, serverMedia }) => ({ id, serverMedia }))).toEqual([
+    { id: 'photo', serverMedia: true },
+    { id: 'plain', serverMedia: undefined }
+  ])
+})
+
 it('a steer in transfer hides its card without retiring it, so a return to the queue repaints it in place (RT-35)', () => {
   const later = { admission_id: 'later', status: 'queued', user: 'queued after it' }
   reconcilePendingSubmissions('chat', [{ admission_id: 'moving', status: 'queued', user: 'steer me' }, later])

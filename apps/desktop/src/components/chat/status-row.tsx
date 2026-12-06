@@ -19,6 +19,8 @@ interface StatusRowProps {
    *  (e.g. ⌘/Ctrl-click). Trailing-slot buttons should `stopPropagation` so
    *  they don't also fire it. */
   onActivate?: (event: KeyboardEvent | MouseEvent) => void
+  /** Fired on a double click anywhere on the row except its action buttons. */
+  onDoubleClick?: (event: MouseEvent) => void
   /** Right-aligned actions. Revealed on row hover/focus unless `trailingVisible`. */
   trailing?: ReactNode
   trailingVisible?: boolean
@@ -42,6 +44,7 @@ export function StatusRow({
   leading,
   onActivate,
   onContextMenu,
+  onDoubleClick,
   ref,
   trailing,
   trailingVisible = false
@@ -59,6 +62,16 @@ export function StatusRow({
       data-status-icon={leading !== undefined ? '' : undefined}
       onClick={onActivate}
       onContextMenu={onContextMenu}
+      onDoubleClick={
+        onDoubleClick
+          ? event => {
+              // A double click on ✕ / edit / steer / send is that control's own gesture.
+              if (!(event.target as HTMLElement).closest('.status-row-actions, .status-row-dismiss, button, a')) {
+                onDoubleClick(event)
+              }
+            }
+          : undefined
+      }
       onKeyDown={
         onActivate
           ? event => {

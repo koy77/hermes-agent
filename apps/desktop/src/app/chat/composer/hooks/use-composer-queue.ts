@@ -29,11 +29,11 @@ import {
   withQueueDrainClaim
 } from '@/store/composer-queue'
 import { activeGateway } from '@/store/gateway'
-import { notify } from '@/store/notifications'
+import { notify, notifyError } from '@/store/notifications'
 import { $sessionsLoading } from '@/store/session'
 
 import { cloneAttachments, type QueueEditState } from '../composer-utils'
-import { replaceQueuedPrompt } from '../discard-lost-prompt'
+import { replaceQueuedPrompt, cancelQueuedPrompt, discardLostPrompt } from '../discard-lost-prompt'
 import { useComposerScope } from '../scope'
 import type { ChatBarProps } from '../types'
 
@@ -598,6 +598,95 @@ export function useComposerQueue({
     [activeQueueSessionKey, busy, onCancel, queueEdit, runDrain]
   )
 
+  // Double-click on a queued row: send it as a NEW message, exactly as if the user had typed it
+  // now. A local row is the manual send above. A server row lives in the owner's FIFO, whose order
+  // no verb reorders: it is withdrawn first (otherwise it would also run in its queue place) and
+  // its text submitted under a fresh identity. A fenced `unknown` head pauses every drain behind
+  // it, so those lost turns are acknowledged first — they can never run, and nothing else would.
+  const sendQueuedAsNew = useCallback(
+    async (id: string): Promise<boolean> => {
+      if (!activeQueueSessionKey || id === queueEditRef.current?.entryId) {
+        return false
+      }
+
+      const entry = getQueuedPrompts(activeQueueSessionKey).find(candidate => candidate.id === id)
+
+      if (!entry) {
+        return false
+      }
+
+      if (!entry.serverStatus) {
+        return (await sendQueuedNow(id)) === true
+      }
+
+      // A lost turn has no input left to re-send, and a row already claimed runs on its own.
+      if (entry.serverStatus !== 'queued') {
+        return false
+      }
+
+      // Its attachments stay with the owner: re-sending the text would leave them behind.
+      if (entry.serverMedia) {
+        notify({
+          kind: 'warning',
+          title: t.composer.queueResendMediaTitle,
+          message: t.composer.queueResendMediaBody
+        })
+
+        return false
+      }
+
+      const gateway = activeGateway()
+
+      if (!gateway) {
+        return false
+      }
+
+      const request = gateway.request.bind(gateway)
+
+      for (const lost of getQueuedPrompts(activeQueueSessionKey).filter(item => item.serverStatus === 'unknown')) {
+        await discardLostPrompt(sessionId, activeQueueSessionKey, lost.id, request).catch(() => undefined)
+      }
+
+      try {
+        await cancelQueuedPrompt(sessionId, activeQueueSessionKey, id, request)
+      } catch (error) {
+        // `admission_started`: the row was claimed meanwhile and runs as its own turn — nothing lost.
+        notifyError(error, t.composer.queueCancelFailed)
+
+        return false
+      }
+
+      triggerHaptic('submit')
+
+      const accepted = await Promise.resolve(
+        onSubmit(entry.text, {
+          ...(entry.displayText ? { displayText: entry.displayText } : {}),
+          ...(entry.displayKind ? { displayKind: entry.displayKind } : {}),
+          attachments: [],
+          fromQueue: true,
+          sessionId: sessionId ?? null,
+          storedSessionId: activeQueueSessionKey,
+          submission_id: randomUuid()
+        })
+      )
+
+      if (accepted !== true) {
+        // Refused after the withdrawal: keep the words instead of losing them with the row.
+        enqueueQueuedPrompt(activeQueueSessionKey, {
+          text: entry.text,
+          attachments: [],
+          ...(entry.displayText ? { displayText: entry.displayText } : {}),
+          ...(entry.displayKind ? { displayKind: entry.displayKind } : {})
+        })
+
+        return false
+      }
+
+      return true
+    },
+    [activeQueueSessionKey, onSubmit, queueEditRef, sendQueuedNow, sessionId, t.composer]
+  )
+
   // Deliver a queued entry as a mid-turn redirect — the queue-panel sibling of
   // the composer's steer-on-Enter. No interrupt, no drain lock: a redirect
   // rides the live turn (the gateway either restarts the active request with
@@ -821,6 +910,7 @@ export function useComposerQueue({
     queueEdit,
     queueParked,
     queuedPrompts,
+    sendQueuedAsNew,
     sendQueuedNow,
     steerQueuedNow,
     stepQueuedEdit
