@@ -191,10 +191,10 @@ export const Thread = memo(function Thread({
         className="relative flex h-full min-h-0 max-w-full flex-col overflow-hidden bg-transparent contain-[layout_paint]"
         data-slot="thread"
       >
-        {/* Plugin telemetry row (quota counters, agent time): page-level, so it
-            sits above the transcript and the intro splash, never in the
-            titlebar over the sidebar. Empty area → no height. */}
-        <Slot area={CHAT_TOP_AREA} />
+        {/* Plugin telemetry row (quota counters, agent time): only on the NEW
+            CHAT page — the intro splash is exactly that surface. Sessions with
+            content keep their untouched top edge. Empty area → no height. */}
+        {intro ? <Slot area={CHAT_TOP_AREA} /> : null}
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden">
           {!signedOut && (
           <>
