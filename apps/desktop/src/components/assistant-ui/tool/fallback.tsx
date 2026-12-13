@@ -41,13 +41,17 @@ import { FadeText } from '@/components/ui/fade-text'
 import { FileTypeIcon } from '@/components/ui/file-type-icon'
 import { GlyphSpinner } from '@/components/ui/glyph-spinner'
 import { ToolIcon } from '@/components/ui/tool-icon'
+import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { connectorCalls, mcpTargets } from '@/lib/connector-tools'
 import { PrettyLink, LinkifiedText as SharedLinkifiedText, urlSlugTitleLabel } from '@/lib/external-link'
 import { AlertCircle, CheckCircle2 } from '@/lib/icons'
+import { normalizeOrLocalPreviewTarget } from '@/lib/local-preview'
 import { toolResultRecord } from '@/lib/tool-result-metadata'
 import { useEnterAnimation } from '@/lib/use-enter-animation'
 import { cn } from '@/lib/utils'
+import { notifyError } from '@/store/notifications'
+import { openPreview, renderedHtmlTarget } from '@/store/preview'
 import { recordPreviewArtifact } from '@/store/preview-status'
 import { sessionApprovalRequest } from '@/store/prompts'
 import { $showToolActivity } from '@/store/tool-activity'
@@ -68,11 +72,13 @@ import {
   cleanVisibleText,
   CONNECTION_CARD_KEY,
   countDiffLineStats,
+  fileEditPath,
   inlineDiffFromResult,
   isCardTool,
   isFileEditTool,
   isPreviewableTarget,
   looksRedundant,
+  parseMaybeObject,
   type SearchResultRow,
   selectMessageRunning,
   toolCopyPayload,
@@ -487,6 +493,42 @@ function ToolEntry({ part }: ToolEntryProps) {
     }
   }, [$sessionCwd, $sessionRuntimeId, $sessionStoredId, $sessionMessages, messageId, previewTarget, view.status])
 
+  // A file-edit card only shows the hunks; the file as it now stands is the
+  // missing view. Prefer the result's `resolved_path` (absolute, what the tool
+  // actually wrote) over the model's own argument, which is often just the
+  // basename, then resolve a repo-relative path against the session cwd at
+  // click time — so the pane always opens what is on disk now.
+  const previewPath = useMemo(() => {
+    if (!isFileEdit) {
+      return ''
+    }
+
+    const record = toolResultRecord(stablePart)
+    const resolved = typeof record.resolved_path === 'string' ? record.resolved_path.trim() : ''
+
+    return resolved || fileEditPath(parseMaybeObject(args), record)
+  }, [args, isFileEdit, stablePart])
+
+  const openFilePreview = () => {
+    if (!previewPath) {
+      return
+    }
+
+    void (async () => {
+      try {
+        const target = await normalizeOrLocalPreviewTarget(previewPath, $sessionCwd.get() || undefined)
+
+        if (!target) {
+          throw new Error(`Could not open preview target: ${previewPath}`)
+        }
+
+        openPreview(renderedHtmlTarget(target))
+      } catch (error) {
+        notifyError(error, t.preview.unavailable)
+      }
+    })()
+  }
+
   const detailSections = useMemo(() => {
     if (!view.detail) {
       return { body: '', summary: '' }
@@ -594,6 +636,31 @@ function ToolEntry({ part }: ToolEntryProps) {
     </Button>
   ) : undefined
 
+  // The whole file, in the preview pane: the diff answers "what changed", not
+  // "what does this file contain now". It sits inline at the end of the header
+  // text — left of the disclosure caret, right after the +/- counts — which is
+  // where the eye goes looking for it. A span (not a Button) because the header
+  // row itself is a button: a nested control would be invalid markup, and the
+  // click must open the pane without toggling the row.
+  const previewAction =
+    isFileEdit && previewPath && !isPending ? (
+      <Tip label={t.preview.openPreview}>
+        <span
+          aria-label={t.preview.openPreview}
+          className="-mr-0.5 flex shrink-0 cursor-pointer items-center rounded-sm p-0.5 text-(--ui-text-tertiary) opacity-60 transition-opacity hover:text-(--ui-text-primary) hover:opacity-100 group-hover/disclosure-row:opacity-100"
+          onClick={event => {
+            event.preventDefault()
+            event.stopPropagation()
+            openFilePreview()
+          }}
+          role="button"
+          tabIndex={-1}
+        >
+          <Codicon name="preview" size="0.75rem" />
+        </span>
+      </Tip>
+    ) : undefined
+
   if (dismissed) {
     return null
   }
@@ -669,6 +736,7 @@ function ToolEntry({ part }: ToolEntryProps) {
                 )}
               </span>
             )}
+            {previewAction}
             {!isFileEdit && !isPending && view.durationLabel && (
               <span className={cn(SCAFFOLD_META_CLASS, memoryMetaClass)}>{view.durationLabel}</span>
             )}
