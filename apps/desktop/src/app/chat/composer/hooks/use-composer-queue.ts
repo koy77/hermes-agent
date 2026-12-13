@@ -656,21 +656,51 @@ export function useComposerQueue({
         return false
       }
 
-      triggerHaptic('submit')
-
-      const accepted = await Promise.resolve(
-        onSubmit(entry.text, {
-          ...(entry.displayText ? { displayText: entry.displayText } : {}),
-          ...(entry.displayKind ? { displayKind: entry.displayKind } : {}),
-          attachments: [],
-          fromQueue: true,
-          sessionId: sessionId ?? null,
-          storedSessionId: activeQueueSessionKey,
-          submission_id: randomUuid()
-        })
+      // Stop the turn before submitting, but only when that actually delivers: a FIFO has no
+      // reorder, so the withdrawn row comes back at the TAIL. With another queued row still ahead
+      // of it, killing the turn would just run that one first. When it is the only row left, the
+      // interrupt is exactly what "send it now" means — and it must come before the submit,
+      // because the owner's Stop holds the rows queued behind it and the next submit is what lifts
+      // that hold. Await it, then unpark the client mirror (haltRun parks it).
+      const aloneInQueue = !getQueuedPrompts(activeQueueSessionKey).some(
+        item => item.id !== id && item.serverStatus === 'queued'
       )
 
-      if (accepted !== true) {
+      if (busy && aloneInQueue) {
+        try {
+          await Promise.resolve(onCancel())
+        } catch {
+          // A failed interrupt still lets the send below queue the words rather than drop them.
+        }
+
+        unparkQueuedPrompts(activeQueueSessionKey)
+      }
+
+      triggerHaptic('submit')
+
+      let accepted = false
+
+      try {
+        accepted =
+          (await Promise.resolve(
+            onSubmit(entry.text, {
+              ...(entry.displayText ? { displayText: entry.displayText } : {}),
+              ...(entry.displayKind ? { displayKind: entry.displayKind } : {}),
+              attachments: [],
+              fromQueue: true,
+              sessionId: sessionId ?? null,
+              storedSessionId: activeQueueSessionKey,
+              submission_id: randomUuid()
+            })
+          )) === true
+      } catch (error) {
+        // A throw here used to escape into the voided caller promise: the row was already withdrawn,
+        // so the words were lost with no fallback and no notice.
+        console.warn('[composer-queue] resend failed', error)
+        notify({ kind: 'warning', title: t.composer.queueStuckTitle, message: t.composer.queueStuckBody })
+      }
+
+      if (!accepted) {
         // Refused after the withdrawal: keep the words instead of losing them with the row.
         enqueueQueuedPrompt(activeQueueSessionKey, {
           text: entry.text,
@@ -684,7 +714,7 @@ export function useComposerQueue({
 
       return true
     },
-    [activeQueueSessionKey, onSubmit, queueEditRef, sendQueuedNow, sessionId, t.composer]
+    [activeQueueSessionKey, busy, onCancel, onSubmit, queueEditRef, sendQueuedNow, sessionId, t.composer]
   )
 
   // Deliver a queued entry as a mid-turn redirect — the queue-panel sibling of
