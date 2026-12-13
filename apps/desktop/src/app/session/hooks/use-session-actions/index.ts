@@ -1990,7 +1990,7 @@ export function useSessionActions({
         const prefetchPromise =
           watchWindow || options?.authoritativeSnapshot
             ? null
-            : getLatestSessionMessages(storedSessionId, sessionRestScope)
+            : getLatestSessionMessages(storedSessionId, sessionRestScope, { handoff: 'consume' })
 
         let resumeRuntimeBaselineMessages: ChatMessage[] = []
         const resumeStartedAt = Date.now() / 1000

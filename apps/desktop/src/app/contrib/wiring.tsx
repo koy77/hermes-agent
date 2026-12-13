@@ -98,6 +98,7 @@ import { $titlebarAppActionsSide, titlebarAppActionsClusterCounts } from '@/stor
 import { armWakeWord, stopClientCapture } from '@/store/wake-word'
 import { isAuxiliaryWindow, isBrowserWindow, isHudWindow, isMainWindow } from '@/store/windows'
 import { useSkinCommand } from '@/themes/use-skin-command'
+import { getLatestSessionMessages } from '@/api/sessions'
 import type { SessionInfo } from '@/types/hermes'
 
 import { closeWorkspaceTab } from '../chat/close-tab'
@@ -114,6 +115,8 @@ import { useHudHandoff } from '../hud/handoff'
 import { ModelPickerOverlay } from '../model-picker-overlay'
 import { ModelVisibilityOverlay } from '../model-visibility-overlay'
 import { mainChatOccupied, openSession, openSessionFromPicker } from '../open-session'
+import { transcriptRestScope } from '../session/hooks/use-session-actions/provisional-transcript'
+import { ambientResumeConnectionId } from '../session/hooks/use-session-actions/resume-owner'
 import { PetGenerateOverlay } from '../pet-generate/pet-generate-overlay'
 import { FileActionDialogs } from '../right-sidebar/file-actions'
 import { RemoteFolderPicker } from '../right-sidebar/files/remote-picker'
@@ -1071,6 +1074,15 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     const ownerRoute = sessionOwnerRouteFromRow(session)
 
     if (ownerRoute) {
+      // Speculative newest-page read at click time, before the route transition
+      // and the owner lookup; the resume path joins it with `handoff: 'consume'`.
+      // Only an explicitly owned row is safe to seed: an untagged read could
+      // record another profile's tail.
+      void getLatestSessionMessages(
+        sessionId,
+        transcriptRestScope(ownerRoute, session, ambientResumeConnectionId()),
+        { handoff: 'seed' }
+      ).catch(() => undefined)
       requestSessionResume(sessionId, ownerRoute)
     } else {
       forgetSessionOwnerHintsForSession(sessionId)

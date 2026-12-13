@@ -530,10 +530,57 @@ export function getSessionMessages(
  */
 export const LATEST_SESSION_MESSAGES_LIMIT = 120
 
+const LATEST_MESSAGES_HANDOFF_TTL_MS = 2_000
+const LATEST_MESSAGES_PREFETCH_MAX = 8
+
+interface LatestMessagesPrefetchEntry {
+  at: number
+  handoff: boolean
+  promise: Promise<SessionMessagesResponse>
+  settled: boolean
+}
+
+/** Click-time speculative reads (`handoff: 'seed'`) waiting for the resume
+ *  path (`handoff: 'consume'`) to adopt them. Keyed by the effective request
+ *  owner, so a read started for one profile is never served to another. */
+const latestMessagesPrefetch = new Map<string, LatestMessagesPrefetchEntry>()
+
+function latestMessagesPrefetchKey(connectionId: string, profile: string, id: string, passive: boolean): string {
+  return JSON.stringify([connectionId, profile, id, passive])
+}
+
+function pruneLatestMessagesPrefetch(now: number): void {
+  for (const [key, entry] of latestMessagesPrefetch) {
+    if (entry.settled && now - entry.at > LATEST_MESSAGES_HANDOFF_TTL_MS) {
+      latestMessagesPrefetch.delete(key)
+    }
+  }
+
+  while (latestMessagesPrefetch.size > LATEST_MESSAGES_PREFETCH_MAX) {
+    const oldest = latestMessagesPrefetch.keys().next().value
+
+    if (oldest === undefined) {
+      break
+    }
+
+    latestMessagesPrefetch.delete(oldest)
+  }
+}
+
+/** Forget every coalesced in-flight or settled click-prefetch handoff. */
+export function clearLatestSessionMessagesPrefetch(): void {
+  latestMessagesPrefetch.clear()
+}
+
 export function getLatestSessionMessages(
   id: string,
   profile?: ProfileScope,
-  options: { passive?: boolean } = {}
+  options: {
+    /** Click-time producer (`seed`) or resume consumer (`consume`). A settled
+     *  seed is adopted ONCE; consumer-started reads never settle into a cache. */
+    handoff?: 'consume' | 'seed'
+    passive?: boolean
+  } = {}
 ): Promise<SessionMessagesResponse> {
   // Key pagination by the effective request owner, not the caller's spelling
   // (ambient, profile string, or explicit pin). Otherwise refreshes create
@@ -543,11 +590,46 @@ export function getLatestSessionMessages(
   // Only the lookup key is normalized — backfill replays `route` verbatim.
   const ambientConnectionId = route.connectionId || ambientOwnerConnectionId()
   const ambientProfile = getApiRequestProfile() || 'default'
+  const { handoff, ...requestOptions } = options
+  const effectiveConnectionId = route.connectionId || ambientConnectionId || ''
+  const effectiveProfile = route.profile || getApiRequestProfile() || 'default'
+  // Only speculative click/resume reads coalesce. Normal reads must stay
+  // independent: overlapping refreshes at the same owner each record their own
+  // tail, and a settled click handoff is adopted exactly once.
+  const prefetchKey =
+    handoff !== undefined
+      ? latestMessagesPrefetchKey(effectiveConnectionId, effectiveProfile, id, Boolean(options.passive))
+      : null
+
+  if (prefetchKey) {
+    const now = Date.now()
+    pruneLatestMessagesPrefetch(now)
+
+    const cached = latestMessagesPrefetch.get(prefetchKey)
+
+    if (cached) {
+      if (!cached.settled) {
+        // Even an in-flight join consumes the seed: once this promise settles
+        // the entry must disappear, so a later read goes to the network.
+        if (handoff === 'consume') {
+          cached.handoff = false
+        }
+
+        return cached.promise
+      }
+
+      if (handoff === 'consume' && cached.handoff) {
+        latestMessagesPrefetch.delete(prefetchKey)
+
+        return cached.promise
+      }
+    }
+  }
 
   // includeCompacted: durable display history must include rows preserved by
   // in-place compaction (active=0, compacted=1); without them the transcript
   // silently ends at the compaction boundary and earlier turns are unreachable.
-  return getSessionMessages(
+  const request = getSessionMessages(
     id,
     profile,
     {
@@ -555,7 +637,7 @@ export function getLatestSessionMessages(
       order: 'latest',
       includeCompacted: true
     },
-    options
+    requestOptions
   ).then(async page => {
     // Order-echo guard. A backend built before the `order` param silently drops
     // it (FastAPI ignores unknown query params) and serves the OLDEST page
@@ -567,7 +649,7 @@ export function getLatestSessionMessages(
     // is the one paging contract both backend generations honour.
     const authoritativePage = pageHonorsLatestOrder(page)
       ? page
-      : await completeTranscriptForOrderlessBackend(id, profile, page, options)
+      : await completeTranscriptForOrderlessBackend(id, profile, page, requestOptions)
 
     // Record whether the tail was truncated (page came back full) and where
     // the next older page starts, so "Show earlier" can backfill over REST
@@ -589,6 +671,40 @@ export function getLatestSessionMessages(
 
     return authoritativePage
   })
+
+  if (!prefetchKey) {
+    return request
+  }
+
+  const entry: LatestMessagesPrefetchEntry = {
+    at: Date.now(),
+    handoff: handoff === 'seed',
+    promise: request,
+    settled: false
+  }
+
+  latestMessagesPrefetch.set(prefetchKey, entry)
+  pruneLatestMessagesPrefetch(entry.at)
+
+  request.then(
+    () => {
+      // Only a click-time handoff stays adoptable after settling; a normal
+      // read must never be served stale to the next sequential caller.
+      entry.settled = true
+      entry.at = Date.now()
+
+      if (!entry.handoff && latestMessagesPrefetch.get(prefetchKey)?.promise === request) {
+        latestMessagesPrefetch.delete(prefetchKey)
+      }
+    },
+    () => {
+      if (latestMessagesPrefetch.get(prefetchKey)?.promise === request) {
+        latestMessagesPrefetch.delete(prefetchKey)
+      }
+    }
+  )
+
+  return request
 }
 
 /**
