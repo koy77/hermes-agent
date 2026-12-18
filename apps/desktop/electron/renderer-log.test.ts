@@ -69,6 +69,19 @@ describe('formatRendererConsoleLine', () => {
   it('drops malformed event objects', () => {
     expect(formatRendererConsoleLine('main', {})).toBeNull()
   })
+
+  it('keeps the [submit-drift-abort] warning so a silently dropped send leaves a trace', () => {
+    const line = formatRendererConsoleLine('main', {
+      level: 'warning',
+      message: '[submit-drift-abort] composer:stored-a->stored-b { phase: \'post-journal\' }',
+      sourceId: 'file:///app/index.js',
+      lineNumber: 1
+    })
+
+    expect(line).toBe(
+      "[renderer console:main] [submit-drift-abort] composer:stored-a->stored-b { phase: 'post-journal' } (file:///app/index.js:1)"
+    )
+  })
 })
 
 describe('attachRendererConsoleCapture', () => {

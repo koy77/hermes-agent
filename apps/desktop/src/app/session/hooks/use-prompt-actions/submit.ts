@@ -564,6 +564,10 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
       const submitLockKey = targetStoredSessionId || sessionId || startingActiveSessionId || '__pending_new__'
 
       if (!acquireSubmitInFlight(submitLockKey)) {
+        // A re-fire while the previous send is still unwinding: nothing is
+        // sent and the caller gets false, so the composer puts the text back.
+        console.warn('[submit-drift-abort]', 'submit-in-flight', { phase: 'entry', sessionId: submitLockKey })
+
         return false
       }
 
@@ -1120,7 +1124,11 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
         const retryKey = retainedKey ?? (await preparedSubmissionSlot(retryKeyForTarget()))
         await writePreparedSubmission(retryKey, prepared)
 
-        if (sessionDriftReason()) {
+        const postJournalDrift = sessionDriftReason()
+
+        if (postJournalDrift) {
+          console.warn('[submit-drift-abort]', postJournalDrift, { phase: 'post-journal', sessionId: liveSessionId })
+
           return abortForSessionSwitch(liveSessionId)
         }
 
@@ -1235,6 +1243,20 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
                 (result?.session_id !== undefined && result.session_id !== receiptSessionId) ||
                 !['queued', 'started', 'terminal', 'unknown'].includes(result?.status ?? ''))
             ) {
+              // The gateway answered, but not for THIS send: dropped without a
+              // toast, so the warning is the only record of where it went.
+              console.warn(
+                '[submit-drift-abort]',
+                'receipt-mismatch',
+                JSON.stringify({
+                  phase: 'post-submit',
+                  submissionId,
+                  receiptId: result?.submission_id ?? result?.admission_id ?? null,
+                  receiptSessionId,
+                  resultSessionId: result?.session_id ?? null,
+                  status: result?.status ?? null
+                })
+              )
               dropOptimistic(sessionId)
               releaseBusy()
 
@@ -1360,6 +1382,9 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
 
         return true
       } catch (err) {
+        // error level: mirrors into desktop.log, unlike the drift warnings.
+        console.error('[prompt-submit-failed]', options?.sessionId ?? sessionId ?? '(pending)', inlineErrorMessage(err, copy.promptFailed))
+
         releaseBusy()
 
         unstageRefusedImages(err, usingComposerAttachments, scope, attachments)

@@ -532,3 +532,68 @@ describe('useSessionTileActions reloadFromMessage failed-submit rollback (#95745
     expect($sessionStates.get()[RUNTIME_SESSION_ID]?.busy).toBe(false)
   })
 })
+
+describe('useSessionTileActions slash kickoff', () => {
+  const tileDelegate = (executeSlash: () => Promise<boolean | void>) => ({
+    archiveSession: vi.fn(async () => undefined),
+    branchSession: vi.fn(async () => undefined),
+    branchSessionAtMessage: vi.fn(async () => true),
+    deleteSession: vi.fn(async () => undefined),
+    executeSlash: vi.fn(executeSlash),
+    interruptSession: vi.fn(async () => undefined),
+    resumeTile: vi.fn(async () => RUNTIME_SESSION_ID),
+    submitToSession: vi.fn(async () => ({
+      runtimeSessionId: RUNTIME_SESSION_ID,
+      storedSessionId: null
+    })),
+    updateSession: vi.fn((_runtimeId: string, updater: (state: never) => unknown) =>
+      updater({
+        attachedImages: [],
+        busy: false,
+        cwd: null,
+        messages: [],
+        model: null,
+        streamId: null,
+        storedSessionId: STORED_SESSION_ID
+      } as never)
+    )
+  })
+
+  beforeEach(() => {
+    $activeSessionId.set('foreground-runtime')
+    setSessions([])
+    $sessionTiles.set([{ runtimeId: RUNTIME_SESSION_ID, storedSessionId: STORED_SESSION_ID }])
+  })
+
+  afterEach(() => {
+    $activeSessionId.set(null)
+    setSessions([])
+    $sessionTiles.set([])
+  })
+
+  it('returns false when the delegate reports the slash send was refused', async () => {
+    setSessionTileDelegate(tileDelegate(async () => false) as never)
+
+    const { result } = renderTileActions()
+    let accepted: boolean | undefined
+
+    await act(async () => {
+      accepted = await result.current.submitText('/dentelo-app finish the ticket')
+    })
+
+    expect(accepted).toBe(false)
+  })
+
+  it('keeps the accepted result when the delegate returns nothing', async () => {
+    setSessionTileDelegate(tileDelegate(async () => undefined) as never)
+
+    const { result } = renderTileActions()
+    let accepted: boolean | undefined
+
+    await act(async () => {
+      accepted = await result.current.submitText('/dentelo-app finish the ticket')
+    })
+
+    expect(accepted).toBe(true)
+  })
+})

@@ -346,9 +346,12 @@ export function useSessionTileActions({ requestGateway, runtimeId, scope, stored
         }
 
         triggerHaptic('selection')
-        await sessionTileDelegate()?.executeSlash(visibleText, runtimeIdRef.current)
+        const submitted = await sessionTileDelegate()?.executeSlash(visibleText, runtimeIdRef.current)
 
-        return true
+        // A refused send (false) must reach the composer so it restores the
+        // draft: returning true here dropped a slash-command kickoff that never
+        // reached the gateway with no way to get the typed text back.
+        return submitted !== false
       }
 
       return await submitPromptText(rawText, options)

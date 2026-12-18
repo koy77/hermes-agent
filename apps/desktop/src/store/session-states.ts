@@ -2183,8 +2183,10 @@ export interface SessionTileDelegate {
   branchSessionAtMessage(storedSessionId: string, runtimeId: string, messageId: string): Promise<boolean>
   /** Delete a stored session (the sidebar's delete, incl. tile cleanup). */
   deleteSession(storedSessionId: string): Promise<void>
-  /** Run a slash command against a tile's session (app-level effects, e.g. branch/handoff, act on the main surface). */
-  executeSlash(rawCommand: string, sessionId: string, options?: { typed?: boolean }): Promise<void>
+  /** Run a slash command against a tile's session (app-level effects, e.g. branch/handoff, act on the main surface).
+   *  False when the command's own send was refused (nothing reached the gateway) — the
+   *  caller must put the typed text back instead of clearing the composer. */
+  executeSlash(rawCommand: string, sessionId: string, options?: { typed?: boolean }): Promise<boolean | void>
   /** Interrupt a tile's running turn. */
   interruptSession(runtimeId: string): Promise<void>
   switchSessionModel?(runtimeId: string, model: string, provider: string): Promise<boolean>

@@ -65,11 +65,14 @@ function isConsoleMessageDetails(value: unknown): value is ConsoleMessageDetails
  *  argument also avoids Electron's deprecated positional
  *  `(event, level, message, line, sourceId)` path.
  *
- *  Errors are the default. Two extra passthroughs: the `[bot-wake] ` warning the
- *  Bot Chat scheduler emits, and the `[perf]` prefix the renderer's latency
- *  probes emit at info level (app/chat/tab-open-perf.ts) — promoting those to
- *  `console.error` would put slow-but-healthy opens in crash triage, and
- *  dropping them keeps the numbers where nobody can read them. */
+ *  Errors are the default. Extra passthroughs: the `[bot-wake] ` warning the
+ *  Bot Chat scheduler emits, the `[submit-...]` warnings the prompt-submit
+ *  pipeline emits when it drops a send without a toast (they are the ONLY
+ *  record that a message never reached the gateway — see submit.ts), and the
+ *  `[perf]` prefix the renderer's latency probes emit at info level
+ *  (app/chat/tab-open-perf.ts) — promoting those to `console.error` would put
+ *  slow-but-healthy opens in crash triage, and dropping them keeps the
+ *  numbers where nobody can read them. */
 export function formatRendererConsoleLine(label: string, details: ConsoleMessageEventLike): string | null {
   if (!isConsoleMessageDetails(details)) {
     return null
@@ -77,13 +80,26 @@ export function formatRendererConsoleLine(label: string, details: ConsoleMessage
 
   // Retain the existing quiet console policy outside these support diagnostics.
   const isWakeWarning = details.level === 'warning' && details.message.startsWith('[bot-wake] ')
+  // A submit that aborts (session drift, a rejected receipt, a lost lock) is
+  // silent on purpose for the user; the warning is the only durable trace that
+  // the prompt never reached the gateway, so it must land in desktop.log.
+  const isSubmitDiagnostic = details.level === 'warning' && details.message.startsWith(SUBMIT_DIAGNOSTIC_WARNING_PREFIX)
 
-  if (details.level !== 'error' && !isWakeWarning && !isPerfConsoleMessage(details.message)) {
+  if (
+    details.level !== 'error' &&
+    !isWakeWarning &&
+    !isSubmitDiagnostic &&
+    !isPerfConsoleMessage(details.message)
+  ) {
     return null
   }
 
   return `[renderer console:${label}] ${details.message} (${details.sourceId}:${String(details.lineNumber)})`
 }
+
+/** Prefix of every prompt-submit warning submit.ts emits when it drops a send:
+ *  `[submit-drift-abort]` (context drift, lock held, receipt refused). */
+export const SUBMIT_DIAGNOSTIC_WARNING_PREFIX = '[submit-drift-abort] '
 
 /** Marker every renderer perf probe prefixes its console lines with. */
 export const PERF_CONSOLE_PREFIX = '[perf]'
