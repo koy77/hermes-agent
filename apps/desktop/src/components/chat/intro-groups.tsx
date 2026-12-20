@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { useInRouterContext, useNavigate } from 'react-router'
 
@@ -17,17 +17,27 @@ import {
   buildTopicGroups,
   isListableSession,
   sessionRecency,
-  sessionTitleOf,
-  type TopicGroup
+  sessionTitleOf
 } from './intro-topics'
 
 type OpenSession = (sessionId: string, event: ReactMouseEvent<HTMLButtonElement>) => void
 
 const API_SOURCE = 'api_server'
+const API_TILE_KEY = 'api'
+const TILE_COLUMNS = 3
+
+interface Tile {
+  key: string
+  label: string
+  sessions: SessionInfo[]
+  latest: number
+  api?: boolean
+}
 
 /**
- * Recent sessions on the empty chat, grouped by theme, with the API server's
- * last requests as the first (bolder) accordion above them.
+ * Recent sessions on the empty chat, grouped by theme. The API server's last
+ * requests and the topic groups sit as tiles in a three-column grid; clicking
+ * a tile opens its chat list under that tile's row (click again to close).
  *
  * `Intro` renders this below the recent-cells row. It reads the same
  * `$sessions` / `$messagingSessions` atoms the sidebar does, so there is no
@@ -77,10 +87,30 @@ function IntroGroupsList({ onOpen }: { onOpen?: OpenSession }) {
         .slice(0, API_SESSIONS_LIMIT),
     [messagingSessions, profile]
   )
-  const [openKey, setOpenKey] = useState<string | null>(null)
-  const [apiOpen, setApiOpen] = useState(false)
+  const tiles = useMemo<Tile[]>(() => {
+    const next: Tile[] = []
 
-  if (groups.length === 0 && apiSessions.length === 0) {
+    if (apiSessions.length > 0) {
+      next.push({
+        api: true,
+        key: API_TILE_KEY,
+        label: 'API',
+        latest: sessionRecency(apiSessions[0]),
+        sessions: apiSessions
+      })
+    }
+
+    for (const group of groups) {
+      next.push(group)
+    }
+
+    return next
+  }, [groups, apiSessions])
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const active = tiles.find(tile => tile.key === openKey) ?? null
+  const activeRow = active ? Math.floor(tiles.indexOf(active) / TILE_COLUMNS) : -1
+
+  if (tiles.length === 0) {
     return null
   }
 
@@ -89,112 +119,103 @@ function IntroGroupsList({ onOpen }: { onOpen?: OpenSession }) {
       className="pointer-events-auto mt-6 w-full max-w-[640px] text-left"
       data-slot="intro-groups"
     >
-      {apiSessions.length > 0 && (
-        <section className="mb-3 border-b-2 border-border/80" data-slot="intro-api-section">
-          <button
-            aria-expanded={apiOpen}
-            className="flex w-full items-center gap-2 rounded-md px-1 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => setApiOpen(open => !open)}
-            type="button"
-          >
-            <Chevron
-              className={cn('size-3.5 shrink-0 text-foreground/70 transition-transform', apiOpen && 'rotate-90')}
-            />
-            <span className="shrink-0 text-[14px] font-bold tracking-[0.02em] text-foreground">API</span>
-            <span className="shrink-0 text-[12px] font-semibold tabular-nums text-foreground/70">
-              {apiSessions.length}
-            </span>
-            <span className="shrink-0 text-[12px] font-semibold tabular-nums text-foreground/70">
-              {relativeTime(sessionRecency(apiSessions[0]) * 1000)}
-            </span>
-          </button>
+      <div className="grid grid-cols-3 gap-2" data-slot="intro-group-tiles">
+        {tiles.map((tile, index) => {
+          const rowEnd =
+            index % TILE_COLUMNS === TILE_COLUMNS - 1 || index === tiles.length - 1
 
-          {apiOpen ? (
-            <div className="pb-2 pl-5">
-              {apiSessions.map(session => (
-                <button
-                  className="flex w-full items-baseline gap-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  key={session.id}
-                  onClick={event => onOpen?.(session.id, event)}
-                  type="button"
-                >
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground/85">
-                    {sessionTitleOf(session)}
-                  </span>
-                  <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                    {relativeTime(sessionRecency(session) * 1000)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </section>
-      )}
-
-      {groups.length > 0 && (
-        <div className="border-t border-border/60">
-          {groups.map(group => (
-            <TopicSection
-              group={group}
-              key={group.key}
-              onOpen={onOpen}
-              onToggle={() => setOpenKey(openKey === group.key ? null : group.key)}
-              open={openKey === group.key}
-            />
-          ))}
-        </div>
-      )}
+          return (
+            <Fragment key={tile.key}>
+              <TopicTile
+                onToggle={() => setOpenKey(openKey === tile.key ? null : tile.key)}
+                open={openKey === tile.key}
+                tile={tile}
+              />
+              {active && rowEnd && activeRow === Math.floor(index / TILE_COLUMNS) ? (
+                <div className="col-span-3">
+                  <GroupList onOpen={onOpen} tile={active} />
+                </div>
+              ) : null}
+            </Fragment>
+          )
+        })}
+      </div>
     </div>
   )
 }
 
-function TopicSection({
-  group,
-  onOpen,
-  onToggle,
-  open
-}: {
-  group: TopicGroup
-  onOpen?: OpenSession
-  onToggle: () => void
-  open: boolean
-}) {
-  const latest = group.sessions[0]
-
+function TopicTile({ onToggle, open, tile }: { onToggle: () => void; open: boolean; tile: Tile }) {
   return (
-    <section className="border-b border-border/60">
-      <button
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 rounded-md px-1 py-2.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={onToggle}
-        type="button"
-      >
-        <Chevron className={cn('size-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{group.label}</span>
-        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{group.sessions.length}</span>
-        <span className="w-16 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
-          {relativeTime(sessionRecency(latest) * 1000)}
+    <button
+      aria-expanded={open}
+      className={cn(
+        'flex min-h-[52px] min-w-0 flex-col justify-between gap-1.5 rounded-lg border border-border/60 bg-background/40 px-2.5 py-2 text-left transition-colors',
+        'hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        open && 'border-primary/40 bg-accent/25'
+      )}
+      data-slot={tile.api ? 'intro-api-tile' : 'intro-group-tile'}
+      onClick={onToggle}
+      title={tile.label}
+      type="button"
+    >
+      <span className="flex min-w-0 items-start gap-1.5">
+        <Chevron
+          className={cn(
+            'mt-[3px] size-3 shrink-0 text-muted-foreground transition-transform',
+            open && 'rotate-90'
+          )}
+        />
+        <span
+          className={cn(
+            'line-clamp-2 min-w-0 flex-1 text-[12.5px] leading-[1.25] text-foreground/85',
+            tile.api && 'font-bold tracking-[0.02em] text-foreground'
+          )}
+        >
+          {tile.label}
         </span>
-      </button>
+      </span>
+      <span className="flex items-baseline justify-between gap-2 pl-[18px] text-[10.5px] tabular-nums text-muted-foreground">
+        <span className={cn('text-foreground/70', tile.api ? 'font-semibold' : 'font-medium')}>
+          {tile.sessions.length}
+        </span>
+        <span>{relativeTime(tile.latest * 1000)}</span>
+      </span>
+    </button>
+  )
+}
 
-      {open ? (
-        <div className="pb-2 pl-5">
-          {group.sessions.map(session => (
-            <button
-              className="flex w-full items-baseline gap-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              key={session.id}
-              onClick={event => onOpen?.(session.id, event)}
-              type="button"
-            >
-              <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground/85">{sessionTitleOf(session)}</span>
-              <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                {relativeTime(sessionRecency(session) * 1000)}
-              </span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </section>
+function GroupList({ onOpen, tile }: { onOpen?: OpenSession; tile: Tile }) {
+  return (
+    <div
+      className="rounded-lg border border-border/60 bg-background/40"
+      data-slot={tile.api ? 'intro-api-list' : 'intro-group-list'}
+    >
+      <div className="flex items-baseline gap-2 border-b border-border/50 px-3 py-2">
+        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-foreground/85">
+          {tile.label}
+        </span>
+        <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground">
+          {tile.sessions.length}
+        </span>
+      </div>
+      <div className="max-h-[260px] overflow-y-auto p-1.5" data-slot="intro-group-list-rows">
+        {tile.sessions.map(session => (
+          <button
+            className="flex w-full items-baseline gap-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            key={session.id}
+            onClick={event => onOpen?.(session.id, event)}
+            type="button"
+          >
+            <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground/85">
+              {sessionTitleOf(session)}
+            </span>
+            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+              {relativeTime(sessionRecency(session) * 1000)}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 

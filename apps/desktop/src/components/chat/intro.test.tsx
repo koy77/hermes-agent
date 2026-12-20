@@ -111,7 +111,7 @@ function topicSession(id: string, title: string, lastActive: number, profile = '
   } as unknown as SessionInfo
 }
 
-it('lists recent sessions grouped by topic and expands a group in place', () => {
+it('lists recent sessions as a three-column tile grid and opens a group list under its row', () => {
   $sessions.set([
     topicSession('hermes', 'Self dev skill', 1_700_000_300),
     topicSession('trading', 'Соединить наклонные линии сигнала на тике 89', 1_700_000_200),
@@ -122,6 +122,11 @@ it('lists recent sessions grouped by topic and expands a group in place', () => 
   const groups = container.querySelector('[data-slot="intro-groups"]')!
 
   expect(groups).not.toBeNull()
+
+  const grid = groups.querySelector('[data-slot="intro-group-tiles"]')!
+
+  expect(grid.className).toContain('grid-cols-3')
+  expect(groups.querySelectorAll('[data-slot="intro-group-tile"]')).toHaveLength(3)
   expect(groups.textContent).toContain('Hermes: промпты и плагины')
   expect(groups.textContent).toContain('Трейдинг XAUUSD')
   expect(groups.textContent).toContain('Почта и рассылки')
@@ -129,13 +134,26 @@ it('lists recent sessions grouped by topic and expands a group in place', () => 
   // Collapsed by default: session titles are not in the DOM yet.
   expect(groups.textContent).not.toContain('Self dev skill')
 
-  const header = [...groups.querySelectorAll('button')].find(button => button.textContent?.includes('Hermes: промпты'))
+  const tile = [...groups.querySelectorAll('[data-slot="intro-group-tile"]')].find(button =>
+    button.textContent?.includes('Hermes: промпты')
+  )
 
   act(() => {
-    fireEvent.click(header!)
+    fireEvent.click(tile!)
   })
 
-  expect(groups.textContent).toContain('Self dev skill')
+  const list = groups.querySelector('[data-slot="intro-group-list"]')!
+
+  expect(list).not.toBeNull()
+  expect(list.textContent).toContain('Self dev skill')
+  expect(list.parentElement?.className).toContain('col-span-3')
+
+  // Clicking the same tile again closes its list.
+  act(() => {
+    fireEvent.click(tile!)
+  })
+
+  expect(groups.querySelector('[data-slot="intro-group-list"]')).toBeNull()
 })
 
 it('groups only the active profile, even with the all-profiles sidebar toggle on', () => {
@@ -153,7 +171,7 @@ it('groups only the active profile, even with the all-profiles sidebar toggle on
 
   expect(groups).not.toBeNull()
   expect(groups.textContent).not.toContain('Трейдинг XAUUSD')
-  expect(groups.querySelectorAll('section')).toHaveLength(1)
+  expect(groups.querySelectorAll('[data-slot="intro-group-tile"]')).toHaveLength(1)
 
   // Switching the window onto another profile swaps the groups with it.
   act(() => {
@@ -161,5 +179,5 @@ it('groups only the active profile, even with the all-profiles sidebar toggle on
   })
 
   expect(groups.textContent).toContain('Трейдинг XAUUSD')
-  expect(groups.querySelectorAll('section')).toHaveLength(1)
+  expect(groups.querySelectorAll('[data-slot="intro-group-tile"]')).toHaveLength(1)
 })
