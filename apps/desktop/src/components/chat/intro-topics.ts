@@ -1,4 +1,5 @@
 import type { SessionInfo } from '@/types/hermes'
+import { sessionOpenedKey } from '@/store/session-last-opened'
 
 /**
  * Topic buckets for the empty-chat session list.
@@ -214,8 +215,8 @@ export const TOPIC_POOL_LIMIT = 60
 /** How many API-server requests the API accordion on the empty chat lists. */
 export const API_SESSIONS_LIMIT = 50
 
-/** How many recent chats the header strip on the empty chat shows. */
-export const RECENT_CELLS_LIMIT = 5
+/** How many recent chats the empty chat's header shows: 10 = two rows of five. */
+export const RECENT_CELLS_LIMIT = 10
 
 export function buildTopicGroups(sessions: SessionInfo[], pool = TOPIC_POOL_LIMIT): TopicGroup[] {
   const recent = sessions
@@ -260,12 +261,30 @@ export function isListableSession(session: SessionInfo): boolean {
   return Boolean(sessionTitleOf(session))
 }
 
-/** The newest listable sessions, most recent first — the empty chat's header cells. */
-export function recentSessions(sessions: SessionInfo[], limit = RECENT_CELLS_LIMIT): SessionInfo[] {
+/** The newest listable sessions — the empty chat's header cells (10 = two
+ *  rows of five). Ordered by when the user last OPENED the conversation
+ *  (`lastOpenedAt`, keyed by the durable lineage id, epoch ms); a session with
+ *  no recorded open falls back to its last activity, scaled to ms so both
+ *  compare on one axis. */
+export function recentSessions(
+  sessions: SessionInfo[],
+  limit = RECENT_CELLS_LIMIT,
+  lastOpenedAt: Record<string, number> = {}
+): SessionInfo[] {
+  const rank = (session: SessionInfo): number => {
+    const opened = lastOpenedAt[sessionOpenedKey(session)]
+
+    if (typeof opened === 'number' && Number.isFinite(opened) && opened > 0) {
+      return opened
+    }
+
+    return sessionRecency(session) * 1000
+  }
+
   return sessions
     .filter(isListableSession)
     .slice()
-    .sort((a, b) => sessionRecency(b) - sessionRecency(a))
+    .sort((a, b) => rank(b) - rank(a))
     .slice(0, limit)
 }
 
@@ -299,6 +318,20 @@ export function formatWorkDuration(seconds: number): string {
 
 export function sessionTitleOf(session: SessionInfo): string {
   return (session.title || session.preview || '').trim()
+}
+
+/** Short model name for a session cell: provider prefixes stripped, '' when
+ *  the row carries no model. */
+export function sessionModelLabel(session: SessionInfo): string {
+  const raw = (session.model ?? '').trim()
+
+  if (!raw) {
+    return ''
+  }
+
+  const slash = raw.lastIndexOf('/')
+
+  return slash >= 0 ? raw.slice(slash + 1) : raw
 }
 
 function normalize(value: string): string {

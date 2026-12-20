@@ -7,20 +7,31 @@ import { filterSessionsByProfileScope } from '@/app/chat/sidebar/profile-scope'
 import { openSessionFromPicker, openSessionIntentFromModifiers } from '@/app/open-session'
 import { cn } from '@/lib/utils'
 import { $activeGatewayProfile } from '@/store/profile'
+import { $sessionLastOpenedAt } from '@/store/session-last-opened'
 import { $sessions } from '@/store/session'
 
-import { formatWorkDuration, recentSessions, sessionTitleOf, sessionWorkSeconds } from './intro-topics'
+import {
+  formatWorkDuration,
+  recentSessions,
+  RECENT_CELLS_LIMIT,
+  sessionModelLabel,
+  sessionTitleOf,
+  sessionWorkSeconds
+} from './intro-topics'
 
 type OpenSession = (sessionId: string, event: ReactMouseEvent<HTMLButtonElement>) => void
 
 const TICK_MS = 20_000
 
 /**
- * The last five chats as five heading cells — what the empty chat shows where
- * the wordmark used to sit. Each cell opens its session and carries a counter
- * of how long the session has been working (live ones keep counting).
+ * The last ten chats as ten heading cells (two rows of five) — what the empty
+ * chat shows where the wordmark used to sit. Each cell opens its session and
+ * carries a counter of how long the session has been working (live ones keep
+ * counting) on the left and the session's model on the right.
  *
- * Reads the same `$sessions` atom as the sidebar, scoped to the active profile.
+ * Order is by the last time the user OPENED the conversation
+ * (`$sessionLastOpenedAt`), not by last backend activity. Reads the same
+ * `$sessions` atom as the sidebar, scoped to the active profile.
  */
 export function IntroRecent() {
   const inRouter = useInRouterContext()
@@ -41,11 +52,12 @@ function RoutedIntroRecent() {
 function IntroRecentCells({ onOpen }: { onOpen?: OpenSession }) {
   const sessions = useStore($sessions)
   const profile = useStore($activeGatewayProfile)
+  const lastOpenedAt = useStore($sessionLastOpenedAt)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const cells = useMemo(
-    () => recentSessions(filterSessionsByProfileScope(sessions, profile)),
-    [sessions, profile]
+    () => recentSessions(filterSessionsByProfileScope(sessions, profile), RECENT_CELLS_LIMIT, lastOpenedAt),
+    [sessions, profile, lastOpenedAt]
   )
 
   const live = cells.some(cell => cell.is_active)
@@ -71,6 +83,7 @@ function IntroRecentCells({ onOpen }: { onOpen?: OpenSession }) {
       <div className="grid grid-cols-5 gap-2">
         {cells.map(session => {
           const active = Boolean(session.is_active)
+          const model = sessionModelLabel(session)
 
           return (
             <button
@@ -88,9 +101,22 @@ function IntroRecentCells({ onOpen }: { onOpen?: OpenSession }) {
               <span className="line-clamp-2 min-w-0 text-[11.5px] leading-[1.3] text-foreground/85">
                 {sessionTitleOf(session)}
               </span>
-              <span className="flex items-center gap-1.5 text-[10.5px] tabular-nums text-muted-foreground">
-                {active ? <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-primary" /> : null}
-                {formatWorkDuration(sessionWorkSeconds(session, nowMs))}
+              <span className="flex items-baseline justify-between gap-1.5 text-[10.5px] tabular-nums text-muted-foreground">
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {active ? (
+                    <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-primary" />
+                  ) : null}
+                  {formatWorkDuration(sessionWorkSeconds(session, nowMs))}
+                </span>
+                {model ? (
+                  <span
+                    className="min-w-0 truncate text-right text-[10px] text-muted-foreground/80"
+                    data-slot="intro-recent-model"
+                    title={session.model ?? undefined}
+                  >
+                    {model}
+                  </span>
+                ) : null}
               </span>
             </button>
           )

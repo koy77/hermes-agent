@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { SessionInfo } from '@/types/hermes'
 
-import { buildTopicGroups, classifyTopic, formatWorkDuration, recentSessions, sessionWorkSeconds } from './intro-topics'
+import { buildTopicGroups, classifyTopic, formatWorkDuration, recentSessions, sessionModelLabel, sessionWorkSeconds } from './intro-topics'
 
 function session(partial: Partial<SessionInfo> & { id: string }): SessionInfo {
   return {
@@ -201,5 +201,64 @@ describe('sessionWorkSeconds / formatWorkDuration', () => {
     expect(formatWorkDuration(59)).toBe('<1м')
     expect(formatWorkDuration(600)).toBe('10м')
     expect(formatWorkDuration(61 * 60)).toBe('1ч 01м')
+  })
+})
+
+describe('recentSessions — last opened ordering', () => {
+  it('keeps two rows of five: ten cells by default', () => {
+    const rows = Array.from({ length: 12 }, (_, index) =>
+      session({ id: `s${index}`, last_active: 1_700_000_000 + index, title: `Chat ${index}` })
+    )
+
+    expect(recentSessions(rows)).toHaveLength(10)
+    expect(recentSessions(rows).map(item => item.id)[0]).toBe('s11')
+  })
+
+  it('orders by the recorded last open before last activity', () => {
+    const rows = [
+      session({ id: 'busy', last_active: 1_700_000_900, title: 'Busy chat' }),
+      session({ id: 'opened-late', last_active: 1_700_000_100, title: 'Opened late' }),
+      session({ id: 'opened-mid', last_active: 1_700_000_500, title: 'Opened mid' })
+    ]
+
+    const opened = {
+      busy: 1_700_000_100_000,
+      'opened-late': 1_700_000_800_000,
+      'opened-mid': 1_700_000_500_000
+    }
+
+    expect(recentSessions(rows, 10, opened).map(item => item.id)).toEqual(['opened-late', 'opened-mid', 'busy'])
+  })
+
+  it('keys the recorded open by the lineage root of a compression tip', () => {
+    const rows = [
+      session({ id: 'tip', _lineage_root_id: 'root', last_active: 1_700_000_100, title: 'Tip chat' }),
+      session({ id: 'other', last_active: 1_700_000_200, title: 'Other chat' })
+    ]
+
+    const opened = { root: 1_700_000_800_000, other: 1_700_000_500_000 }
+
+    expect(recentSessions(rows, 10, opened).map(item => item.id)).toEqual(['tip', 'other'])
+  })
+
+  it('falls back to recency for a session with no recorded open', () => {
+    const rows = [
+      session({ id: 'never', last_active: 1_700_000_900, title: 'Never opened' }),
+      session({ id: 'opened', last_active: 1_700_000_100, title: 'Opened' })
+    ]
+
+    expect(recentSessions(rows, 10, { opened: 1_700_000_500_000 }).map(item => item.id)).toEqual(['never', 'opened'])
+  })
+})
+
+describe('sessionModelLabel', () => {
+  it('strips a provider prefix and keeps the model name', () => {
+    expect(sessionModelLabel(session({ id: 'a', model: 'opencode-go/deepseek-v4.1-flash' }))).toBe('deepseek-v4.1-flash')
+    expect(sessionModelLabel(session({ id: 'b', model: 'claude-opus-5-5' }))).toBe('claude-opus-5-5')
+  })
+
+  it('reads empty when the session has no model', () => {
+    expect(sessionModelLabel(session({ id: 'c', model: null }))).toBe('')
+    expect(sessionModelLabel(session({ id: 'd' }))).toBe('')
   })
 })

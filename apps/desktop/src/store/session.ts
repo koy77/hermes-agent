@@ -29,6 +29,7 @@ import type { SessionInfo, UsageStats } from '@/types/hermes'
 import { $removedSessionIds, isSessionRemovalPending, tombstoneRowIds } from './session-removal'
 import type { SessionOwnerRoute, SessionOwnerScope } from './session-request-router'
 import { clearUnreadOnOpen } from './session-unread-remote'
+import { noteSessionOpened } from './session-last-opened'
 
 type Updater<T> = T | ((current: T) => T)
 export type ComposerModelSource = '' | 'default' | 'manual'
@@ -1633,6 +1634,10 @@ export const markSessionRead = (storedSessionId: string | null | undefined) => {
   const profileOf = (row: SessionInfo) => (row.profile ?? '').trim() || 'default'
   const rows = [...$sessions.get(), ...$messagingSessions.get(), ...$cronSessions.get()]
   const opened = rows.find(row => sessionMatchesStoredId(row, storedSessionId))
+
+  // LOCAL: remember when the user last opened this conversation — the
+  // empty-chat recent cells order themselves by this, not by last activity.
+  noteSessionOpened(opened ? sessionPinId(opened) : storedSessionId)
   const own = opened ? rows.filter(row => profileOf(row) === profileOf(opened)) : rows
   const familyIds = new Set<string>(lineageAliases(storedSessionId, own))
 

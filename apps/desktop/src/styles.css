@@ -1989,7 +1989,7 @@ body.guest-pointer-lock :is(webview, iframe) {
 
 [data-slot='aui_intro'] {
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   padding-bottom: var(--composer-measured-height);
   text-align: center;
 }
