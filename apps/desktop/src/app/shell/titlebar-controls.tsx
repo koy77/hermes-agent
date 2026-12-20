@@ -1,9 +1,10 @@
 import { compactNumber } from '@hermes/shared'
 import { useStore } from '@nanostores/react'
-import { type ComponentProps, type MouseEvent, type ReactNode, useEffect, useState } from 'react'
+import { type ComponentProps, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { TITLEBAR_NAV } from '@/app/chat/sidebar/nav-items'
+import { ProfileRail } from '@/app/chat/sidebar/profile-switcher'
 import { hudTargetSessionId } from '@/app/hud/handoff'
 import { PANE_TOGGLE_REVEAL_EVENT } from '@/components/pane-shell'
 import { toggleLayoutEditMode } from '@/components/pane-shell/edit-mode'
@@ -35,8 +36,10 @@ import {
 } from '@/store/layout'
 import { REVIEW_PANE_ID } from '@/store/review'
 import { $unreadSessionCount } from '@/store/session-dot-state'
+import { $profileRailVisible } from '@/store/profile-rail-prefs'
 import {
   $titlebarAppActionsSide,
+  $titlebarProfileRailWidth,
   HIDDEN_TITLEBAR_TOOL_IDS,
   TITLEBAR_FIXED_TOOLS,
   type TitlebarFixedToolId
@@ -191,6 +194,46 @@ function useSidebarEdges(): { left: SidebarEdge; right: SidebarEdge } {
   }
 }
 
+/**
+ * LOCAL: the profiles switcher, moved out of the sidebar's bottom into the
+ * titlebar's right cluster. Publishes its measured width so the cluster's
+ * width reservation (`--titlebar-tools-width` in wiring) includes it and the
+ * tab strips stay clear of it.
+ */
+function TitlebarProfileRail() {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = ref.current
+
+    if (!el) {
+      return
+    }
+
+    const publish = () => $titlebarProfileRailWidth.set(Math.ceil(el.getBoundingClientRect().width))
+
+    publish()
+
+    const observer = new ResizeObserver(publish)
+    observer.observe(el)
+
+    return () => {
+      observer.disconnect()
+      $titlebarProfileRailWidth.set(0)
+    }
+  }, [])
+
+  return (
+    <div
+      className="flex max-w-[240px] min-w-0 shrink items-center pr-1.5"
+      data-slot="titlebar-profile-rail"
+      ref={ref}
+    >
+      <ProfileRail />
+    </div>
+  )
+}
+
 export function TitlebarControls({ leftTools = [], tools = [], onNewSession, onOpenSettings }: TitlebarControlsProps) {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -200,6 +243,7 @@ export function TitlebarControls({ leftTools = [], tools = [], onNewSession, onO
   const unreadCount = useStore($unreadSessionCount)
   const appActionsSide = useStore($titlebarAppActionsSide)
   const interfaceMode = useStore($interfaceMode)
+  const profileRailVisible = useStore($profileRailVisible)
   const unreadBadge = unreadCount > 0 ? unreadCount : undefined
   const unreadHint = unreadBadge ? ` · ${t.titlebar.unreadSessions(unreadBadge)}` : ''
   // One filter for every cluster: the install's hidden set, then a tool's own
@@ -426,6 +470,7 @@ export function TitlebarControls({ leftTools = [], tools = [], onNewSession, onO
         className={cn(titlebarToolClusterClass, 'right-(--titlebar-tools-right) top-(--titlebar-controls-top)')}
         data-titlebar-cluster="right"
       >
+        {profileRailVisible && <TitlebarProfileRail />}
         {visibleNavTools.map(tool => (
           <TitlebarToolButton key={tool.id} navigate={navigate} tool={tool} />
         ))}

@@ -9,6 +9,7 @@ import { confirm } from '@/store/confirm'
 import { notify, notifyError } from '@/store/notifications'
 
 import { ListRow, Pill, SectionHeading, SettingsContent } from './primitives'
+import { QuickModelsSettings } from './quick-models-settings'
 
 // ── wire shapes (see ~/.hermes/plugins/ops/dashboard/plugin_api.py) ─────────
 
@@ -373,6 +374,8 @@ export function OpsSettings() {
         <Pill tone="muted">{mods.ahead} ahead · {mods.behind} behind main</Pill>
         {storage?.status === 'ready' && <Pill tone="muted">{bytes(storage.total)} in {state.home}</Pill>}
       </div>
+
+      <QuickModelsSettings />
 
       <div className="mt-6">
         <SectionHeading

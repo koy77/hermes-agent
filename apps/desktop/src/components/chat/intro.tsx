@@ -5,7 +5,7 @@ import { capitalize, normalize } from '@/lib/text'
 
 import introCopyJsonl from './intro-copy.jsonl?raw'
 import { IntroGroups } from './intro-groups'
-import { Wordmark } from './wordmark'
+import { IntroRecent } from './intro-recent'
 
 type IntroCopy = {
   headline: string
@@ -147,8 +147,6 @@ function pickCopy(copies: IntroCopy[], seed = 0): IntroCopy {
   return copies[Math.abs(seed) % copies.length] || FALLBACK_COPY[0]
 }
 
-const WORDMARK = 'IMAGINARIUM'
-
 function resolveCopy(personality?: string, seed?: number): IntroCopy {
   const personalityKey = normalizeKey(personality)
 
@@ -177,13 +175,12 @@ export function Intro({ personality, seed }: IntroProps) {
       data-slot="aui_intro"
     >
       <div className="w-full min-w-0">
-        <Wordmark className="mb-5" text={WORDMARK} width="min(20rem, 72%)" />
-
         {/* The rotating line stays in the DOM (screen readers, the locale
-            fixture) but the empty chat shows no copy under the wordmark. */}
+            fixture) but the empty chat shows no copy under the heading row. */}
         <p className="sr-only">{body}</p>
       </div>
 
+      <IntroRecent />
       <IntroGroups />
     </div>
   )

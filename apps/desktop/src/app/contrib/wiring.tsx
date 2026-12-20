@@ -94,7 +94,11 @@ import {
 } from '@/store/session'
 import { reportPendingUpdateRun } from '@/store/shared-metrics'
 import { $archivedSessions } from '@/store/sidebar-archive'
-import { $titlebarAppActionsSide, titlebarAppActionsClusterCounts } from '@/store/titlebar-app-actions'
+import {
+  $titlebarAppActionsSide,
+  $titlebarProfileRailWidth,
+  titlebarAppActionsClusterCounts
+} from '@/store/titlebar-app-actions'
 import { armWakeWord, stopClientCapture } from '@/store/wake-word'
 import { isAuxiliaryWindow, isBrowserWindow, isHudWindow, isMainWindow } from '@/store/windows'
 import { useSkinCommand } from '@/themes/use-skin-command'
@@ -1261,7 +1265,11 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   // of them.
   const navToolCount = TITLEBAR_NAV.filter(row => shownTool(row)).length
   const clusters = titlebarAppActionsClusterCounts(appActionsSide, leftExtraCount, navToolCount, interfaceMode)
-  const systemToolsWidth = titlebarToolsWidthCss(clusters.right)
+  // LOCAL: the profile rail lives in the right cluster now; its measured width
+  // joins the cluster's reservation so pane tools and tab strips stay clear.
+  const profileRailWidth = useStore($titlebarProfileRailWidth)
+  const railWidthCss = profileRailWidth > 0 ? ` + ${profileRailWidth}px` : ''
+  const systemToolsWidth = `calc(${titlebarToolsWidthCss(clusters.right)}${railWidthCss})`
 
   const titlebarToolsWidth =
     paneToolCount > 0 ? `calc(${systemToolsWidth} + ${titlebarToolsWidthCss(paneToolCount)})` : systemToolsWidth

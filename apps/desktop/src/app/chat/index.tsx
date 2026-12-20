@@ -12,10 +12,18 @@ import { TranscriptWindowProvider } from '@/components/assistant-ui/thread/trans
 import { Backdrop } from '@/components/Backdrop'
 import { COMPOSER_HEART_CONFIG, HeartField } from '@/components/chat/vibe-hearts'
 import { useSetupChatView } from '@/components/onboarding/first-run/assembly'
+import { IntroQuickModels } from '@/components/chat/intro-quick-models'
 import { $introHoldsThread } from '@/components/onboarding/first-run/intro'
 import { IntroCopy } from '@/components/onboarding/first-run/intro-copy'
 import { usePaneGroup, usePaneVisible } from '@/components/pane-shell/pane-visibility'
-import { $hoveredTreeGroup, $sessionTileDragging, $sessionTileEdgeHover } from '@/components/pane-shell/tree/store'
+import {
+  $hoveredTreeGroup,
+  $hiddenTreePanes,
+  $layoutTree,
+  $sessionTileDragging,
+  $sessionTileEdgeHover,
+  setTreePaneHidden
+} from '@/components/pane-shell/tree/store'
 import { PromptOverlays } from '@/components/prompt-overlays'
 import { TitleMenuTrigger } from '@/components/ui/title-menu-trigger'
 import { type HermesGateway, type ResolvedOwner } from '@/hermes'
@@ -28,7 +36,7 @@ import { cn } from '@/lib/utils'
 import { migrateSessionDraft } from '@/store/composer'
 import { migrateQueuedPrompts, parkQueuedPrompts } from '@/store/composer-queue'
 import { $introSplash } from '@/store/intro-splash'
-import { $pinnedSessionIds } from '@/store/layout'
+import { $pinnedSessionIds, leftSidePaneIds } from '@/store/layout'
 import { $introView } from '@/store/onboarding-intro'
 import { $petActive } from '@/store/pet'
 import { $petOverlayActive } from '@/store/pet-overlay'
@@ -653,6 +661,25 @@ const ChatViewContent = memo(function ChatViewContent({
     selectedSessionId
   })
 
+  // LOCAL: the empty chat owns the whole window — the whole left column hides
+  // (its panes stay mounted; the zone collapses) while the intro is on screen
+  // and comes back the moment a conversation opens. Every pane of the left
+  // group is hidden, not just `sessions`: hiding one pane falls back to its
+  // sibling (Bots) and the column stays. `$hiddenTreePanes` is session-only
+  // (not persisted), so a manual collapse survives untouched.
+  const layoutTree = useStore($layoutTree)
+  useEffect(() => {
+    if (!isPrimary || !showIntro || !layoutTree) {
+      return
+    }
+
+    const hidden = $hiddenTreePanes.get()
+    const targets = leftSidePaneIds().filter(id => !hidden.has(id))
+    targets.forEach(id => setTreePaneHidden(id, true))
+
+    return () => targets.forEach(id => setTreePaneHidden(id, false))
+  }, [isPrimary, layoutTree, showIntro])
+
   // Session is still loading if the route references a session we haven't
   // resumed yet. Brand-new routed drafts are empty on purpose once a runtime
   // is bound. A session the list already knows has history must keep the
@@ -808,6 +835,16 @@ const ChatViewContent = memo(function ChatViewContent({
             sessionKey={threadKey}
           />
           {isPrimary && isMainWindow() && <IntroCopy />}
+          {showIntro && (
+            // LOCAL: sits just above the composer band (bottom-left), not on
+            // top of the input — the dock overlays the bottom of this box.
+            <div
+              className="pointer-events-none absolute left-4 z-20"
+              style={{ bottom: 'calc(var(--composer-measured-height) + 0.5rem)' }}
+            >
+              <IntroQuickModels />
+            </div>
+          )}
           {resumeExhausted && routedSessionId && (
             <ResumeExhaustedOverlay onRetryResume={onRetryResume} sessionId={routedSessionId} />
           )}

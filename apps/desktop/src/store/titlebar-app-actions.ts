@@ -1,7 +1,14 @@
+import { atom } from 'nanostores'
+
 import { type Codec, persistentAtom } from '@/lib/persisted'
 import { DEFAULT_INTERFACE_MODE, type InterfaceMode, shownInMode, type Tiered } from '@/store/interface-mode'
 
 export type TitlebarAppActionsSide = 'left' | 'right'
+
+/** Width the titlebar's profile rail (moved here from the sidebar bottom)
+ *  actually occupies — published by the rail itself so the cluster's width
+ *  reservation (`--titlebar-tools-width`) accounts for it. */
+export const $titlebarProfileRailWidth = atom(0)
 
 const STORAGE_KEY = 'hermes.desktop.titlebarAppActions'
 

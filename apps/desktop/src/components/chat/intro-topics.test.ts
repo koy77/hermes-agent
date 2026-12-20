@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { SessionInfo } from '@/types/hermes'
 
-import { buildTopicGroups, classifyTopic } from './intro-topics'
+import { buildTopicGroups, classifyTopic, formatWorkDuration, recentSessions, sessionWorkSeconds } from './intro-topics'
 
 function session(partial: Partial<SessionInfo> & { id: string }): SessionInfo {
   return {
@@ -166,5 +166,40 @@ describe('buildTopicGroups', () => {
     buildTopicGroups(input)
 
     expect(input.map(item => item.id)).toEqual(['a', 'b'])
+  })
+})
+
+describe('recentSessions', () => {
+  it('returns the newest listable chats first, capped at the limit', () => {
+    const rows = [
+      session({ id: 'old', last_active: 100, title: 'Old chat' }),
+      session({ id: 'new', last_active: 300, title: 'New chat' }),
+      session({ id: 'mid', last_active: 200, title: 'Mid chat' }),
+      session({ id: 'archived', archived: true, last_active: 400, title: 'Archived' }),
+      session({ id: 'untitled', last_active: 500, title: null, preview: null })
+    ]
+
+    expect(recentSessions(rows, 2).map(item => item.id)).toEqual(['new', 'mid'])
+  })
+})
+
+describe('sessionWorkSeconds / formatWorkDuration', () => {
+  it('measures a finished session from start to last activity', () => {
+    expect(sessionWorkSeconds(session({ id: 'a', started_at: 1_000, last_active: 1_600 }), 9_999_999)).toBe(600)
+  })
+
+  it('keeps counting a live session up to now', () => {
+    const live = session({ id: 'live', is_active: true, last_active: 1_600, started_at: 1_000 })
+
+    expect(sessionWorkSeconds(live, 2_000_000)).toBe(1_000)
+    // `now` behind the last activity never shrinks the counter.
+    expect(sessionWorkSeconds(live, 500_000)).toBe(600)
+  })
+
+  it('formats minutes and hours, under a minute reads <1м', () => {
+    expect(formatWorkDuration(0)).toBe('<1м')
+    expect(formatWorkDuration(59)).toBe('<1м')
+    expect(formatWorkDuration(600)).toBe('10м')
+    expect(formatWorkDuration(61 * 60)).toBe('1ч 01м')
   })
 })

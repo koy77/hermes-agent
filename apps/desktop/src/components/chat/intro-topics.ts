@@ -211,9 +211,15 @@ export interface TopicGroup {
  *  keeps classification and rendering constant. */
 export const TOPIC_POOL_LIMIT = 60
 
+/** How many API-server requests the API accordion on the empty chat lists. */
+export const API_SESSIONS_LIMIT = 50
+
+/** How many recent chats the header strip on the empty chat shows. */
+export const RECENT_CELLS_LIMIT = 5
+
 export function buildTopicGroups(sessions: SessionInfo[], pool = TOPIC_POOL_LIMIT): TopicGroup[] {
   const recent = sessions
-    .filter(isListable)
+    .filter(isListableSession)
     .slice()
     .sort((a, b) => sessionRecency(b) - sessionRecency(a))
     .slice(0, pool)
@@ -241,7 +247,8 @@ export function buildTopicGroups(sessions: SessionInfo[], pool = TOPIC_POOL_LIMI
     .sort((a, b) => b.latest - a.latest)
 }
 
-function isListable(session: SessionInfo): boolean {
+/** Rows the empty chat may list: visible, real conversations with a title. */
+export function isListableSession(session: SessionInfo): boolean {
   if (session.archived || session.hidden || session.is_internal_child) {
     return false
   }
@@ -251,6 +258,43 @@ function isListable(session: SessionInfo): boolean {
   }
 
   return Boolean(sessionTitleOf(session))
+}
+
+/** The newest listable sessions, most recent first — the empty chat's header cells. */
+export function recentSessions(sessions: SessionInfo[], limit = RECENT_CELLS_LIMIT): SessionInfo[] {
+  return sessions
+    .filter(isListableSession)
+    .slice()
+    .sort((a, b) => sessionRecency(b) - sessionRecency(a))
+    .slice(0, limit)
+}
+
+/**
+ * How long the session has been working, in seconds: its start → its last
+ * activity, and while it is live (`is_active`, the backend's 300 s activity
+ * window) → now, so its counter keeps running.
+ */
+export function sessionWorkSeconds(session: SessionInfo, nowMs: number): number {
+  const start = session.started_at || session.last_active || 0
+  const end = session.is_active
+    ? Math.max(session.last_active || 0, Math.floor(nowMs / 1000))
+    : session.last_active || start
+
+  return Math.max(0, end - start)
+}
+
+/** Active-minute readout: "42м", "2ч 05м", "<1м" for a just-started chat. */
+export function formatWorkDuration(seconds: number): string {
+  const minutes = Math.floor(Math.max(0, seconds) / 60)
+
+  if (minutes < 1) {
+    return '<1м'
+  }
+
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+
+  return hours ? `${hours}ч ${String(rest).padStart(2, '0')}м` : `${rest}м`
 }
 
 export function sessionTitleOf(session: SessionInfo): string {

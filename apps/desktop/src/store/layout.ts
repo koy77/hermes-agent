@@ -765,6 +765,17 @@ function leftSideGroup(): GroupNode | null {
   return row.children.some(child => allPaneIds(child).some(isMainSurface)) ? edge : null
 }
 
+/**
+ * LOCAL: every pane id of the positional left column (the zone left of main).
+ * The empty chat hides the whole column for its intro — hiding a single pane
+ * only falls back to its sibling in the same group (Bots).
+ */
+export function leftSidePaneIds(): string[] {
+  const group = leftSideGroup()
+
+  return group ? [...group.panes] : []
+}
+
 // Shown-state for the positional left column, same shape as rightSideShown.
 function leftSideShown(group: GroupNode): boolean {
   const side = paneRootSide(allPaneIds(group)[0])
